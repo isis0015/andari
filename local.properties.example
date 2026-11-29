@@ -1,0 +1,9 @@
+# Copia este archivo como local.properties (en la raíz del proyecto) y llena los valores.
+# local.properties está en .gitignore: NUNCA lo subas a git.
+#
+# sdk.dir lo escribe Android Studio automáticamente.
+# sdk.dir=
+
+SUPABASE_URL=
+SUPABASE_ANON_KEY=
+GOOGLE_WEB_CLIENT_ID=
