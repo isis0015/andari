@@ -38,6 +38,7 @@ fun CrearCuentaPreview() { CrearCuentaScreen({}, {}) }
 @Composable
 fun MenuDamaPreview() {
     MenuDamaScreen(
+        productos = Catalogo.dama,
         onArticulo = {},
         onCaballero = {},
         onNino = {},
@@ -50,6 +51,7 @@ fun MenuDamaPreview() {
 @Composable
 fun MenuCaballeroPreview() {
     MenuCaballeroScreen(
+        productos = Catalogo.caballero,
         onArticulo = {},
         onDama = {},
         onNino = {},
@@ -62,6 +64,7 @@ fun MenuCaballeroPreview() {
 @Composable
 fun MenuNinoPreview() {
     MenuNinoScreen(
+        productos = Catalogo.nino,
         onArticulo = {},
         onDama = {},
         onCaballero = {},

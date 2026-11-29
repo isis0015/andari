@@ -1,25 +1,35 @@
 package com.example.andari.ui.screens
 
 import andari.shared.generated.resources.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import com.example.andari.model.Catalogo
+import com.example.andari.model.Categoria
 import com.example.andari.model.Producto
+import com.example.andari.ui.components.ANCHO_TARJETA
 import com.example.andari.ui.components.Caja
-import com.example.andari.ui.components.Glifo
 import com.example.andari.ui.components.Imagen
 import com.example.andari.ui.components.MarcoFigma
+import com.example.andari.ui.components.ProductoCard
 import com.example.andari.ui.components.Texto
 import com.example.andari.ui.theme.AndariColores
 import com.example.andari.ui.theme.Fuentes
 
-enum class Categoria { DAMA, CABALLERO, NINO }
+// Zona con scroll de la grilla (px de diseño): debajo de las pestañas y arriba de la barra inferior
+private const val ZONA_GRILLA_Y = 305f
+private const val ZONA_GRILLA_ALTO = 680f - ZONA_GRILLA_Y
 
 
 @Composable
 fun MenuDamaScreen(
+    productos: List<Producto>,
     onArticulo: (String) -> Unit,
     onCaballero: () -> Unit,
     onNino: () -> Unit,
@@ -31,7 +41,7 @@ fun MenuDamaScreen(
 ) {
     MenuCatalogo(
         seleccion = Categoria.DAMA,
-        productos = Catalogo.dama,
+        productos = productos,
         onArticulo = onArticulo,
         onDama = {},
         onCaballero = onCaballero,
@@ -48,6 +58,7 @@ fun MenuDamaScreen(
 
 @Composable
 fun MenuCaballeroScreen(
+    productos: List<Producto>,
     onArticulo: (String) -> Unit,
     onDama: () -> Unit,
     onNino: () -> Unit,
@@ -59,7 +70,7 @@ fun MenuCaballeroScreen(
 ) {
     MenuCatalogo(
         seleccion = Categoria.CABALLERO,
-        productos = Catalogo.caballero,
+        productos = productos,
         onArticulo = onArticulo,
         onDama = onDama,
         onCaballero = {},
@@ -76,6 +87,7 @@ fun MenuCaballeroScreen(
 
 @Composable
 fun MenuNinoScreen(
+    productos: List<Producto>,
     onArticulo: (String) -> Unit,
     onDama: () -> Unit,
     onCaballero: () -> Unit,
@@ -87,7 +99,7 @@ fun MenuNinoScreen(
 ) {
     MenuCatalogo(
         seleccion = Categoria.NINO,
-        productos = Catalogo.nino,
+        productos = productos,
         onArticulo = onArticulo,
         onDama = onDama,
         onCaballero = onCaballero,
@@ -165,40 +177,28 @@ private fun MenuCatalogo(
         )
 
 
-        productos.forEach { p ->
-            val d = p.disenoMenu
-            if (d.tarjetaConFondo) {
-                Caja(d.tarjetaX, d.tarjetaY, 133f, 151f, Color.White, 15f)
+        // Grilla de productos con scroll. Ocupa la zona entre las pestañas (y≈297) y la
+        // barra inferior (y=691); el primer renglón queda en y=325 como en Figma.
+        // Separación de Figma: 11 px entre columnas y 14 px entre renglones.
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.en(42f, ZONA_GRILLA_Y, 2 * ANCHO_TARJETA + 11f, ZONA_GRILLA_ALTO),
+            contentPadding = PaddingValues(top = dp(325f - ZONA_GRILLA_Y), bottom = dp(10f)),
+            horizontalArrangement = Arrangement.spacedBy(dp(11f)),
+            verticalArrangement = Arrangement.spacedBy(dp(14f))
+        ) {
+            items(productos, key = { it.id }) { p ->
+                ProductoCard(
+                    producto = p,
+                    esFavorito = p.id in favoritosIds,
+                    onAbrir = { onArticulo(p.id) },
+                    onAlternarFavorito = { onToggleFavorito(p) }
+                )
             }
-            Imagen(p.imagenMenu, d.imgX, d.imgY, d.imgW, d.imgH, p.nombreMenu)
-            Texto(
-                p.nombreMenu, d.nombreCx - 53f, d.nombreY, 10f, AndariColores.GrisTexto, inter,
-                w = 106f, peso = FontWeight.Bold, alinear = TextAlign.Center
-            )
-            Texto(
-                "$" + p.precioMenu, d.precioCx - 18f, d.precioY, 10f, Color.Black, inter,
-                w = 36f, peso = FontWeight.Bold, alinear = TextAlign.Center
-            )
-
-
-            Caja(d.tarjetaX, d.tarjetaY, 133f, 151f, Color.Transparent, 15f, onClick = { onArticulo(p.id) })
-
-
-            val esFavorito = favoritosIds.contains(p.id)
-            val iconoCorazon = if (esFavorito) Res.drawable.ic_corazon_rojo else Res.drawable.btn_corazon
-
-            Imagen(
-                iconoCorazon,
-                d.corazonX,
-                d.corazonY,
-                29f,
-                28f,
-                "Favorito",
-                onClick = { onToggleFavorito(p) }
-            )
         }
 
-        
+        // Barra inferior (fija)
+
         Imagen(Res.drawable.ic_home_menu, 85f, 691f, 26f, 26f, "Inicio", onClick = onCasita)
         Imagen(Res.drawable.ic_corazon_menu, 142f, 694f, 22f, 20f, "Favoritos", onClick = onFavoritos)
         Imagen(Res.drawable.ic_carrito_menu, 195f, 691f, 26f, 26f, "Carrito", onClick = onCarrito)
