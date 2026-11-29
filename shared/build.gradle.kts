@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -5,6 +6,59 @@ plugins {
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+}
+
+// ---------------------------------------------------------------------------
+// Config: lee claves de local.properties (no versionado) y genera el objeto
+// com.example.andari.config.Config en commonMain. Sin plugins externos.
+// ---------------------------------------------------------------------------
+val generarConfig = tasks.register("generarConfig") {
+    group = "build"
+    description = "Genera Config.kt en commonMain a partir de local.properties"
+
+    // Todo se declara dentro del bloque para que la tarea sea compatible con configuration cache.
+    val claves = listOf("SUPABASE_URL", "SUPABASE_ANON_KEY", "GOOGLE_WEB_CLIENT_ID")
+    val valores = providers
+        .fileContents(rootProject.layout.projectDirectory.file("local.properties"))
+        .asText
+        .map { texto ->
+            val props = Properties().apply { load(texto.reader()) }
+            claves.mapNotNull { clave -> props.getProperty(clave)?.trim()?.let { clave to it } }.toMap()
+        }
+        .orElse(emptyMap())
+    val salida = layout.buildDirectory.dir("generated/config/commonMain/kotlin")
+
+    inputs.property("valores", valores)
+    outputs.dir(salida)
+
+    doLast {
+        val leidos = valores.get()
+        val faltantes = claves.filter { leidos[it].isNullOrBlank() }
+        if (faltantes.isNotEmpty()) {
+            throw GradleException(
+                "Faltan claves en local.properties: ${faltantes.joinToString(", ")}.\n" +
+                    "Copia local.properties.example a local.properties (en la raiz del proyecto) " +
+                    "y llena esos valores. local.properties nunca se sube a git."
+            )
+        }
+
+        fun literal(valor: String) = "\"" + valor
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("$", "\\$")
+            .replace("\n", "\\n") + "\""
+
+        val propiedades = claves.joinToString("\n") { clave ->
+            "    const val $clave: String = ${literal(leidos.getValue(clave))}"
+        }
+        val archivo = salida.get().file("com/example/andari/config/Config.kt").asFile
+        archivo.parentFile.mkdirs()
+        archivo.writeText(
+            "// Archivo generado por la tarea :shared:generarConfig. No editar ni versionar.\n" +
+                "package com.example.andari.config\n\n" +
+                "object Config {\n$propiedades\n}\n"
+        )
+    }
 }
 
 kotlin {
@@ -40,6 +94,9 @@ kotlin {
     }
     
     sourceSets {
+        commonMain {
+            kotlin.srcDir(generarConfig)
+        }
         androidMain.dependencies {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
