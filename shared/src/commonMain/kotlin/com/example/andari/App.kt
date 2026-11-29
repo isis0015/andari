@@ -4,6 +4,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.example.andari.data.Manager
 import com.example.andari.data.RepoImpl
+import com.example.andari.model.Categoria
 import com.example.andari.presentation.ViewModel
 import com.example.andari.ui.screens.ArticuloScreen
 import com.example.andari.ui.screens.CarritoScreen
@@ -66,6 +67,7 @@ fun App() {
             }
             scene("/menu_dama") {
                 MenuDamaScreen(
+                    productos = uiState.productos[Categoria.DAMA].orEmpty(),
                     onArticulo = { id -> navigator.navigate("/articulo/$id") },
                     onCaballero = { navigator.navigate("/menu_caballero") },
                     onNino = { navigator.navigate("/menu_nino") },
@@ -78,6 +80,7 @@ fun App() {
             }
             scene("/menu_caballero") {
                 MenuCaballeroScreen(
+                    productos = uiState.productos[Categoria.CABALLERO].orEmpty(),
                     onArticulo = { id -> navigator.navigate("/articulo/$id") },
                     onDama = { navigator.navigate("/menu_dama") },
                     onNino = { navigator.navigate("/menu_nino") },
@@ -90,6 +93,7 @@ fun App() {
             }
             scene("/menu_nino") {
                 MenuNinoScreen(
+                    productos = uiState.productos[Categoria.NINO].orEmpty(),
                     onArticulo = { id -> navigator.navigate("/articulo/$id") },
                     onDama = { navigator.navigate("/menu_dama") },
                     onCaballero = { navigator.navigate("/menu_caballero") },

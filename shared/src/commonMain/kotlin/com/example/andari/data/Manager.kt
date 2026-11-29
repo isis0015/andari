@@ -5,6 +5,7 @@ import com.example.andari.model.CartItem
 import com.example.andari.model.DatosPedido
 import com.example.andari.model.Pedido
 import com.example.andari.model.Catalogo
+import com.example.andari.model.Categoria
 import com.example.andari.model.Favorito
 import com.example.andari.model.Producto
 
@@ -14,6 +15,13 @@ object Manager {
     private val favoritos = mutableListOf<Favorito>()
     private val pedidos = mutableListOf<Pedido>()
 
+
+    // Por ahora el catálogo es local (model/Catalogo); aquí se conectará Supabase.
+    fun obtenerProductos(categoria: Categoria): List<Producto> = when (categoria) {
+        Categoria.DAMA -> Catalogo.dama
+        Categoria.CABALLERO -> Catalogo.caballero
+        Categoria.NINO -> Catalogo.nino
+    }
 
     fun buscarProducto(id: String): Producto = Catalogo.buscar(id)
 

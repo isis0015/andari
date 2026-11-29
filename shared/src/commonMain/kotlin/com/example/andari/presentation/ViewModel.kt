@@ -2,6 +2,7 @@ package com.example.andari.presentation
 
 import com.example.andari.domain.Repository
 import com.example.andari.model.CartItem
+import com.example.andari.model.Categoria
 import com.example.andari.model.DatosPedido
 import com.example.andari.model.Pedido
 import com.example.andari.model.Favorito
@@ -18,14 +19,22 @@ class ViewModel(private val repo: Repository) : PreComposeViewModel() {
         val carrito: List<CartItem> = emptyList(),
         val totalCarrito: Double = 0.0,
         val favoritos: List<Favorito> = emptyList(),
-        val ultimoPedido: Pedido? = null
+        val ultimoPedido: Pedido? = null,
+        val productos: Map<Categoria, List<Producto>> = emptyMap()
     )
 
     private val _uiState = MutableStateFlow(UIState())
     val uiState: StateFlow<UIState> = _uiState.asStateFlow()
 
     init {
+        cargarProductos()
         actualizarEstado()
+    }
+
+    private fun cargarProductos() {
+        _uiState.update { estado ->
+            estado.copy(productos = Categoria.entries.associateWith { repo.obtenerProductos(it) })
+        }
     }
 
 
