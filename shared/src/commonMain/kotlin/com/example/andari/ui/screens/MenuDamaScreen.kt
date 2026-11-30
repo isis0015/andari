@@ -1,5 +1,7 @@
 package com.example.andari.ui.screens
 
+import com.example.andari.ui.diseno.DisenoProductos
+
 import andari.shared.generated.resources.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -146,7 +148,7 @@ private fun MenuCatalogo(
     var busqueda by rememberSaveable { mutableStateOf("") }
     val texto = busqueda.trim()
     val productosFiltrados = if (texto.isEmpty()) productos else productos.filter {
-        it.nombreMenu.contains(texto, ignoreCase = true) || it.nombre.contains(texto, ignoreCase = true)
+        DisenoProductos.menu(it).nombre.contains(texto, ignoreCase = true) || it.nombre.contains(texto, ignoreCase = true)
     }
 
     MarcoFigma(Color.White, fondo, 361f, 800f) {

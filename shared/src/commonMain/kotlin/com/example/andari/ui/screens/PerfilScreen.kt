@@ -1,5 +1,7 @@
 package com.example.andari.ui.screens
 
+import com.example.andari.model.CompraRealizada
+
 
 
 import androidx.compose.foundation.background
@@ -37,14 +39,6 @@ private val CardBackground = Color.White
 private val TextDark = Color(0xFF2C2C2C)
 private val TextHint = Color(0xFF9E9E9E)
 
-
-data class CompraRealizada(
-    val id: Int,
-    val nombre: String,
-    val precio: String,
-    val imagenPlaceholder: String = "",
-    val favorito: Boolean = false
-)
 
 @Composable
 fun PerfilScreen(

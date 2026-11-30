@@ -22,7 +22,7 @@ interface Repository {
 
 
     fun obtenerFavoritos(): List<Favorito>
-    fun agregarFavorito(producto: Producto)
+    fun agregarFavorito(producto: Producto, talla: Int)
     fun quitarFavorito(favorito: Favorito)
-    fun alternarFavorito(producto: Producto)
+    fun alternarFavorito(producto: Producto, talla: Int)
 }

@@ -1,5 +1,13 @@
 package com.example.andari.ui.screens
 
+import com.example.andari.ui.diseno.formatoPrecio
+
+import com.example.andari.ui.diseno.ImagenesProducto
+
+import com.example.andari.ui.diseno.DisenoProductos
+
+import com.example.andari.model.tallas
+
 import andari.shared.generated.resources.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,9 +37,9 @@ fun ArticuloScreen(
     val raleway = Fuentes.raleway()
     val inter = Fuentes.inter()
     val fa = Fuentes.fontAwesome()
-    val d = producto.disenoArticulo
+    val d = DisenoProductos.articulo(producto)
 
-    var talla by remember(producto.id) { mutableStateOf(producto.tallaInicial) }
+    var talla by remember(producto.id) { mutableStateOf(d.tallaInicial) }
     var cantidad by remember(producto.id) { mutableStateOf(1) }
 
     MarcoFigma(AndariColores.FondoArticulo, Res.drawable.bg_articulo, 361f, 800f) {
@@ -42,7 +50,7 @@ fun ArticuloScreen(
         Imagen(Res.drawable.logo_andari, 63f, 18f + bajar, 225f, 81f, "Andarí")
 
 
-        Imagen(producto.imagenArticulo, d.imgX, d.imgY, d.imgW, d.imgH, producto.nombre)
+        ImagenesProducto.articulo(producto.imagen)?.let { Imagen(it, d.imgX, d.imgY, d.imgW, d.imgH, producto.nombre) }
 
         // Título, precio y leyenda
         Texto(
@@ -50,7 +58,7 @@ fun ArticuloScreen(
             w = d.tituloAncho, peso = FontWeight.ExtraBold, interlineado = 30f
         )
         Texto(
-            "$" + producto.precio, d.precioCx - 37f, d.precioY, 24f, Color.Black, inter,
+            formatoPrecio(producto.precio), d.precioCx - 37f, d.precioY, 24f, Color.Black, inter,
             w = 74f, peso = FontWeight.Bold, alinear = TextAlign.Center
         )
         Texto(

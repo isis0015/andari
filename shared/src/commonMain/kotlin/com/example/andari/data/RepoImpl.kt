@@ -41,15 +41,15 @@ class RepoImpl(private val manager: Manager) : Repository {
     // Favoritos
     override fun obtenerFavoritos(): List<Favorito> = manager.obtenerFavoritos()
 
-    override fun agregarFavorito(producto: Producto) {
-        manager.agregarFavorito(producto)
+    override fun agregarFavorito(producto: Producto, talla: Int) {
+        manager.agregarFavorito(producto, talla)
     }
 
     override fun quitarFavorito(favorito: Favorito) {
         manager.quitarFavorito(favorito)
     }
 
-    override fun alternarFavorito(producto: Producto) {
-        manager.alternarFavorito(producto)
+    override fun alternarFavorito(producto: Producto, talla: Int) {
+        manager.alternarFavorito(producto, talla)
     }
 }
