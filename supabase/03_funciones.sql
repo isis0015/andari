@@ -63,7 +63,9 @@ begin
 
     -- ---------- Líneas del carrito (agrupa repetidos) ----------
     -- Tabla temporal que se borra al terminar la transacción.
-    drop table if exists pg_temp._lineas;
+    if to_regclass('pg_temp._lineas') is not null then
+        drop table pg_temp._lineas;
+    end if;
     create temporary table _lineas on commit drop as
     select e.producto_id, e.color, e.talla, sum(e.cantidad)::integer as cantidad
     from jsonb_to_recordset(confirmar_pedido.items)
