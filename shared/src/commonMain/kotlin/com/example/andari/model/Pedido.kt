@@ -1,5 +1,7 @@
 package com.example.andari.model
 
+import kotlin.time.Instant
+
 enum class MetodoPago(val titulo: String, val descripcion: String) {
     TARJETA("Tarjeta de crédito o débito", "Pagas ahora con tu tarjeta"),
     EFECTIVO("Efectivo contra entrega", "Pagas cuando recibas tus huaraches"),
@@ -22,9 +24,15 @@ data class DatosPedido(
         get() = "$calle, Col. $colonia, $ciudad, $estado, C.P. $codigoPostal"
 }
 
+enum class EstadoPedido { PENDIENTE, PAGADO, ENVIADO, ENTREGADO, CANCELADO }
+
 data class Pedido(
+    val id: String,
     val numero: String,
+    val clienteId: String,
+    val estado: EstadoPedido,
+    val fecha: Instant,
+    val total: Double,
     val datos: DatosPedido,
-    val items: List<CartItem>,
-    val total: Double
+    val items: List<CartItem>
 )

@@ -80,8 +80,8 @@ class ViewModel(private val repo: Repository) : PreComposeViewModel() {
     }
 
 
-    fun agregarFavorito(producto: Producto) {
-        repo.agregarFavorito(producto)
+    fun agregarFavorito(producto: Producto, talla: Int) {
+        repo.agregarFavorito(producto, talla)
         actualizarEstado()
     }
 
@@ -90,8 +90,8 @@ class ViewModel(private val repo: Repository) : PreComposeViewModel() {
         actualizarEstado()
     }
 
-    fun alternarFavorito(producto: Producto) {
-        repo.alternarFavorito(producto)
+    fun alternarFavorito(producto: Producto, talla: Int) {
+        repo.alternarFavorito(producto, talla)
         actualizarEstado()
     }
 }

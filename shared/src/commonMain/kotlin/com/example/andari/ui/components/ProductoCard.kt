@@ -1,5 +1,11 @@
 package com.example.andari.ui.components
 
+import com.example.andari.ui.diseno.formatoPrecio
+
+import com.example.andari.ui.diseno.ImagenesProducto
+
+import com.example.andari.ui.diseno.DisenoProductos
+
 import andari.shared.generated.resources.Res
 import andari.shared.generated.resources.btn_corazon
 import andari.shared.generated.resources.ic_corazon_rojo
@@ -24,7 +30,7 @@ const val ALTO_TARJETA = 151f
 
 /**
  * Tarjeta de producto de los menús (Dama, Caballero, Niño).
- * Las posiciones internas salen de [Producto.disenoMenu], convertidas a coordenadas
+ * Las posiciones internas salen de DisenoProductos.menu(producto), convertidas a coordenadas
  * relativas a la tarjeta, así cada producto se ve exactamente como en Figma.
  */
 @Composable
@@ -36,7 +42,7 @@ fun Lienzo.ProductoCard(
     modifier: Modifier = Modifier
 ) {
     val inter = Fuentes.inter()
-    val d = producto.disenoMenu
+    val d = DisenoProductos.menu(producto)
     val x0 = d.tarjetaX
     val y0 = d.tarjetaY
     val forma = RoundedCornerShape(dp(15f))
@@ -45,13 +51,13 @@ fun Lienzo.ProductoCard(
     if (d.tarjetaConFondo) fondo = fondo.background(Color.White, forma)
 
     Box(fondo.clickable { onAbrir() }) {
-        Imagen(producto.imagenMenu, d.imgX - x0, d.imgY - y0, d.imgW, d.imgH, producto.nombreMenu)
+        ImagenesProducto.menu(producto.imagen)?.let { Imagen(it, d.imgX - x0, d.imgY - y0, d.imgW, d.imgH, d.nombre) }
         Texto(
-            producto.nombreMenu, d.nombreCx - 53f - x0, d.nombreY - y0, 10f, AndariColores.GrisTexto, inter,
+            d.nombre, d.nombreCx - 53f - x0, d.nombreY - y0, 10f, AndariColores.GrisTexto, inter,
             w = 106f, peso = FontWeight.Bold, alinear = TextAlign.Center
         )
         Texto(
-            "$" + producto.precioMenu, d.precioCx - 18f - x0, d.precioY - y0, 10f, Color.Black, inter,
+            formatoPrecio(producto.precio), d.precioCx - 18f - x0, d.precioY - y0, 10f, Color.Black, inter,
             w = 36f, peso = FontWeight.Bold, alinear = TextAlign.Center
         )
         Imagen(

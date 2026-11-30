@@ -1,5 +1,9 @@
 package com.example.andari.ui.screens
 
+import com.example.andari.ui.diseno.formatoPrecio
+
+import com.example.andari.ui.diseno.ImagenesProducto
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -221,9 +225,9 @@ private fun FavoritoItem(
                 .background(Color(0xFFF3F3F3)),
             contentAlignment = Alignment.Center
         ) {
-            if (favorito.imagen != null) {
+            ImagenesProducto.menu(favorito.imagen)?.let { recurso ->
                 Image(
-                    painter = painterResource(favorito.imagen),
+                    painter = painterResource(recurso),
                     contentDescription = favorito.nombre,
                     modifier = Modifier
                         .fillMaxSize()
@@ -252,7 +256,7 @@ private fun FavoritoItem(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "$${favorito.precio}",
+                text = formatoPrecio(favorito.precio),
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
                 color = Color.Black
@@ -279,8 +283,8 @@ private fun FavoritoItem(
 fun FavoritosScreenPreview() {
     FavoritosScreen(
         favoritos = listOf(
-            Favorito(id = "forro", nombre = "Dama Forro de Colores Trenza", talla = "Talla 24", precio = 520),
-            Favorito(id = "nino_suela_negra", nombre = "Niño Forro Café con Suela Negra", talla = "Talla 12", precio = 420)
+            Favorito(id = "forro", nombre = "Dama Forro de Colores Trenza", talla = "Talla 24", precio = 520.0),
+            Favorito(id = "nino_suela_negra", nombre = "Niño Forro Café con Suela Negra", talla = "Talla 12", precio = 420.0)
         )
     )
 }

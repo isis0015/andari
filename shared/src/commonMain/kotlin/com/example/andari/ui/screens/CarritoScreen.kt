@@ -1,5 +1,7 @@
 package com.example.andari.ui.screens
 
+import com.example.andari.ui.diseno.ImagenesProducto
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -282,9 +284,9 @@ private fun CartItemRow(
                     .background(Color.White),
                 contentAlignment = Alignment.Center
             ) {
-                if (item.imagen != null) {
+                ImagenesProducto.menu(item.imagen)?.let { recurso ->
                     Image(
-                        painter = painterResource(item.imagen),
+                        painter = painterResource(recurso),
                         contentDescription = item.nombre,
                         modifier = Modifier
                             .fillMaxSize()
