@@ -7,6 +7,10 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -15,6 +19,7 @@ import com.example.andari.model.Categoria
 import com.example.andari.model.Producto
 import com.example.andari.ui.components.ANCHO_TARJETA
 import com.example.andari.ui.components.Caja
+import com.example.andari.ui.components.Campo
 import com.example.andari.ui.components.Imagen
 import com.example.andari.ui.components.MarcoFigma
 import com.example.andari.ui.components.ProductoCard
@@ -137,6 +142,13 @@ private fun MenuCatalogo(
     val esNino = seleccion == Categoria.NINO
     val fondo = if (esNino) Res.drawable.bg_menu_nino else Res.drawable.bg_menu
 
+    // Texto de búsqueda: estado de la pantalla (sobrevive al ir a un artículo y regresar)
+    var busqueda by rememberSaveable { mutableStateOf("") }
+    val texto = busqueda.trim()
+    val productosFiltrados = if (texto.isEmpty()) productos else productos.filter {
+        it.nombreMenu.contains(texto, ignoreCase = true) || it.nombre.contains(texto, ignoreCase = true)
+    }
+
     MarcoFigma(Color.White, fondo, 361f, 800f) {
 
 
@@ -145,7 +157,17 @@ private fun MenuCatalogo(
 
         // Buscador
         Caja(55f, 155f, 251f, 43f, AndariColores.CampoBusqueda, 30f)
-        Texto("Buscar", 69f, 167f, 16f, AndariColores.NaranjaBuscar, inter, w = 112f, peso = FontWeight.Bold)
+        Campo(
+            valor = busqueda,
+            onCambio = { busqueda = it },
+            sugerencia = "Buscar",
+            x = 69f, y = 167f, w = 189f, h = 22f,
+            tam = 16f,
+            colorSugerencia = AndariColores.NaranjaBuscar,
+            colorTexto = Color.Black,
+            fuente = inter,
+            peso = FontWeight.Bold
+        )
         Texto("\uF002", 264f, 167f, 16f, AndariColores.NaranjaLupa, fa)
 
         Texto(
@@ -187,7 +209,7 @@ private fun MenuCatalogo(
             horizontalArrangement = Arrangement.spacedBy(dp(11f)),
             verticalArrangement = Arrangement.spacedBy(dp(14f))
         ) {
-            items(productos, key = { it.id }) { p ->
+            items(productosFiltrados, key = { it.id }) { p ->
                 ProductoCard(
                     producto = p,
                     esFavorito = p.id in favoritosIds,
@@ -195,6 +217,14 @@ private fun MenuCatalogo(
                     onAlternarFavorito = { onToggleFavorito(p) }
                 )
             }
+        }
+
+        if (productosFiltrados.isEmpty()) {
+            Texto(
+                "No encontramos productos", 42f, ZONA_GRILLA_Y + ZONA_GRILLA_ALTO / 2f - 10f, 14f,
+                AndariColores.GrisDescripcion, inter,
+                w = 2 * ANCHO_TARJETA + 11f, peso = FontWeight.Bold, alinear = TextAlign.Center
+            )
         }
 
         // Barra inferior (fija)
