@@ -7,6 +7,7 @@ import com.example.andari.ui.screens.ArticuloScreen
 import com.example.andari.ui.screens.CompraRealizadaScreen
 import com.example.andari.ui.screens.PedidoScreen
 import com.example.andari.model.CartItem
+import com.example.andari.model.COLOR_UNICO
 import com.example.andari.ui.screens.CrearCuentaScreen
 import com.example.andari.ui.screens.InicioScreen
 import com.example.andari.ui.screens.LoginScreen
@@ -211,7 +212,7 @@ fun ArticuloNinoTonosCafePreview() {
 @Composable
 fun PedidoPreview() {
     PedidoScreen(
-        items = listOf(CartItem("forro", "Huarache forro colores", 25, 450.0, 2)),
+        items = listOf(CartItem("forro", "Huarache forro colores", 25, COLOR_UNICO, 450.0, 2)),
         total = 900.0
     )
 }

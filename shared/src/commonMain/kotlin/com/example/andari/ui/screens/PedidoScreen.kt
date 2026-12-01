@@ -1,5 +1,7 @@
 package com.example.andari.ui.screens
 
+import com.example.andari.ui.diseno.ImagenesProducto
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -240,9 +242,9 @@ private fun FilaResumen(item: CartItem) {
             Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFF9F9F9)),
             contentAlignment = Alignment.Center
         ) {
-            if (item.imagen != null) {
+            ImagenesProducto.menu(item.imagen)?.let { recurso ->
                 Image(
-                    painterResource(item.imagen), item.nombre,
+                    painterResource(recurso), item.nombre,
                     Modifier.fillMaxSize().padding(3.dp), contentScale = ContentScale.Fit
                 )
             }

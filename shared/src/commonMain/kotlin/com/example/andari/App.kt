@@ -1,4 +1,6 @@
 package com.example.andari
+
+import com.example.andari.ui.diseno.DisenoProductos
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -75,7 +77,7 @@ fun App() {
                     onCarrito = { navigator.navigate("/carrito") },
                     onFavoritos = { navigator.navigate("/favoritos") },
                     favoritosIds = uiState.favoritos.map { it.id },
-                    onToggleFavorito = { producto -> viewModel.alternarFavorito(producto) }
+                    onToggleFavorito = { producto -> viewModel.alternarFavorito(producto, DisenoProductos.articulo(producto).tallaInicial) }
                 )
             }
             scene("/menu_caballero") {
@@ -88,7 +90,7 @@ fun App() {
                     onCarrito = { navigator.navigate("/carrito") },
                     onFavoritos = { navigator.navigate("/favoritos") },
                     favoritosIds = uiState.favoritos.map { it.id },
-                    onToggleFavorito = { producto -> viewModel.alternarFavorito(producto) }
+                    onToggleFavorito = { producto -> viewModel.alternarFavorito(producto, DisenoProductos.articulo(producto).tallaInicial) }
                 )
             }
             scene("/menu_nino") {
@@ -101,7 +103,7 @@ fun App() {
                     onCarrito = { navigator.navigate("/carrito") },
                     onFavoritos = { navigator.navigate("/favoritos") },
                     favoritosIds = uiState.favoritos.map { it.id },
-                    onToggleFavorito = { producto -> viewModel.alternarFavorito(producto) }
+                    onToggleFavorito = { producto -> viewModel.alternarFavorito(producto, DisenoProductos.articulo(producto).tallaInicial) }
                 )
             }
             scene("/articulo/{id}") { entrada ->
