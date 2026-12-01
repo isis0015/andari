@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.kotlinSerialization)
 }
 
 // ---------------------------------------------------------------------------
@@ -98,6 +99,7 @@ kotlin {
             kotlin.srcDir(generarConfig)
         }
         androidMain.dependencies {
+            implementation(libs.ktor.client.okhttp)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
         }
@@ -118,6 +120,14 @@ kotlin {
             //libreria de tlaster
             api("moe.tlaster:precompose:1.6.2")
             api("moe.tlaster:precompose-viewmodel:1.6.2")
+            // Supabase: versiones alineadas con el BOM
+            implementation(project.dependencies.platform(libs.supabase.bom))
+            implementation(libs.supabase.auth)
+            implementation(libs.supabase.postgrest)
+            implementation(libs.kotlinx.serialization.json)
+        }
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
