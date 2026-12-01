@@ -24,7 +24,12 @@ object SupabaseProvider {
             supabaseUrl = Config.SUPABASE_URL,
             supabaseKey = Config.SUPABASE_ANON_KEY
         ) {
-            install(Auth)
+            install(Auth) {
+                // Los correos de confirmación y de recuperación regresan a la app con andari://auth/...
+                // La sesión se guarda en el teléfono y se restaura sola al abrir la app.
+                scheme = "andari"
+                host = "auth"
+            }
             install(Postgrest)
         }
     }

@@ -23,4 +23,6 @@ object AndariColores {
     val TextoSecundario = Color(0xFF707B81)
     val TextoOlvidaste = Color(0xFF141313)
     val IconoUsuario = Color(0xFF131212)
+    val TextoError = Color(0xFFB3261E)
+    val TextoAviso = Color(0xFF2E6B3A)
 }

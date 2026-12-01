@@ -24,15 +24,15 @@ fun InicioPreview() { InicioScreen({}, {}) }
 
 @Preview(showSystemUi = true)
 @Composable
-fun LoginPreview() { LoginScreen({}, {}, {}) }
+fun LoginPreview() { LoginScreen({ _, _ -> }, {}, {}) }
 
 @Preview(showSystemUi = true)
 @Composable
-fun RecuperarPreview() { RecuperarScreen({}, {}) }
+fun RecuperarPreview() { RecuperarScreen({}, { _, _ -> }, {}, {}) }
 
 @Preview(showSystemUi = true)
 @Composable
-fun CrearCuentaPreview() { CrearCuentaScreen({}, {}) }
+fun CrearCuentaPreview() { CrearCuentaScreen({}, { _, _, _ -> }) }
 
 // --- CORREGIDOS LOS MENÚS ---
 @Preview(showSystemUi = true)

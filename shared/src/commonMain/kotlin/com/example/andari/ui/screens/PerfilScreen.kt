@@ -48,7 +48,10 @@ fun PerfilScreen(
     onBackClick: () -> Unit = {},
     onLogoClick: () -> Unit = {},
     onProductClick: (CompraRealizada) -> Unit = {},
-    onFavoriteToggle: (CompraRealizada) -> Unit = {}
+    onFavoriteToggle: (CompraRealizada) -> Unit = {},
+    onCerrarSesion: () -> Unit = {},
+    cerrandoSesion: Boolean = false,
+    error: String? = null
 ) {
 
     val compras = remember(comprasRealizadas) {
@@ -204,6 +207,44 @@ fun PerfilScreen(
                             onFavoriteClick = { onFavoriteToggle(compra) }
                         )
                     }
+                }
+            }
+
+            if (error != null) {
+                Text(
+                    text = error,
+                    fontSize = 13.sp,
+                    color = Color(0xFFB3261E),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                )
+            }
+
+            // Cerrar sesión
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp)
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SoftYellow)
+                    .clickable(enabled = !cerrandoSesion) { onCerrarSesion() },
+                contentAlignment = Alignment.Center
+            ) {
+                if (cerrandoSesion) {
+                    CircularProgressIndicator(
+                        color = TextDark,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(24.dp)
+                    )
+                } else {
+                    Text(
+                        text = "Cerrar sesión",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextDark
+                    )
                 }
             }
         }
