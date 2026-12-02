@@ -13,6 +13,7 @@ import com.example.andari.data.AuthRepoImpl
 import com.example.andari.data.CatalogoManager
 import com.example.andari.data.FavoritosManager
 import com.example.andari.data.Manager
+import com.example.andari.data.PedidosManager
 import com.example.andari.data.RepoImpl
 import com.example.andari.model.Categoria
 import com.example.andari.model.Producto
@@ -47,7 +48,7 @@ import moe.tlaster.precompose.navigation.rememberNavigator
 import moe.tlaster.precompose.viewmodel.viewModel
 
 // Uno solo mientras la app está abierta
-private val manager by lazy { Manager(AlmacenCarritoLocal()) }
+private val manager by lazy { Manager(AlmacenCarritoLocal(), PedidosManager) }
 
 private const val RUTA_DESPUES_DE_ENTRAR = "/menu_dama"
 
@@ -57,7 +58,7 @@ fun App() {
         val navigator = rememberNavigator()
 
         val viewModel = viewModel(modelClass = ViewModel::class) {
-            ViewModel(RepoImpl(manager, CatalogoManager, FavoritosManager))
+            ViewModel(RepoImpl(manager, CatalogoManager, FavoritosManager, PedidosManager))
         }
         val uiState by viewModel.uiState.collectAsState()
 
@@ -265,7 +266,7 @@ fun App() {
                         onIncreaseQuantity = { item -> viewModel.aumentarCantidad(item) },
                         onDecreaseQuantity = { item -> viewModel.disminuirCantidad(item) },
                         onRemoveItem = { item -> viewModel.quitarDelCarrito(item) },
-                        onCheckoutClick = { viewModel.revisarCarrito { irProtegido("/pedido") } },
+                        onCheckoutClick = { viewModel.revisarCarrito { viewModel.limpiarErrorPedido(); irProtegido("/pedido") } },
                         ocupado = uiState.carritoOcupado
                     )
                 }
@@ -277,9 +278,16 @@ fun App() {
                         total = uiState.totalCarrito,
                         onBackClick = { navigator.goBack() },
                         onAceptar = { datos ->
-                            viewModel.confirmarPedido(datos)
-                            navigator.navigate("/compra_realizada")
-                        }
+                            viewModel.confirmarPedido(datos) {
+                                // Quita el pedido del historial: "atrás" no regresa al formulario
+                                navigator.navigate(
+                                    "/compra_realizada",
+                                    NavOptions(popUpTo = PopUpTo("/pedido", inclusive = true))
+                                )
+                            }
+                        },
+                        confirmando = uiState.confirmando,
+                        error = uiState.errorPedido
                     )
                 }
             }
@@ -307,8 +315,11 @@ fun App() {
             }
             scene("/perfil") {
                 Protegida(auth.usuario, navigator, "/perfil") { usuario ->
+                    LaunchedEffect(usuario.id) { viewModel.cargarPedidos() }
                     PerfilScreen(
                         nombreUsuario = usuario.nombre.ifBlank { usuario.correo },
+                        pedidos = uiState.pedidos,
+                        onReintentar = { viewModel.cargarPedidos() },
                         onBackClick = { navigator.goBack() },
                         onLogoClick = { navigator.navigate("/menu_dama") },
                         onCerrarSesion = {

@@ -5,6 +5,7 @@ import com.example.andari.data.CartItemDto
 import com.example.andari.data.FavoritoDto
 import com.example.andari.data.FuenteCatalogo
 import com.example.andari.data.FuenteFavoritos
+import com.example.andari.data.FuentePedidos
 import com.example.andari.data.Manager
 import com.example.andari.data.ProductoDto
 import com.example.andari.data.RepoImpl
@@ -16,7 +17,7 @@ import com.example.andari.model.Categoria
 import com.example.andari.model.DatosPedido
 import com.example.andari.model.Favorito
 import com.example.andari.model.ImagenProducto
-import com.example.andari.model.MetodoPago
+import com.example.andari.model.Pedido
 import com.example.andari.model.Producto
 import com.example.andari.model.Variante
 import com.example.andari.presentation.EstadoCarga
@@ -85,6 +86,12 @@ private class FavoritosFalso(vararg iniciales: String) : FuenteFavoritos {
     }
 }
 
+/** Estas pruebas no confirman pedidos (ver PedidosTest). */
+private object SinPedidos : FuentePedidos {
+    override suspend fun confirmar(items: List<CartItem>, datos: DatosPedido): Pedido = error("no se usa")
+    override suspend fun pedidos(): List<Pedido> = emptyList()
+}
+
 /** Imita la memoria del teléfono: guarda texto, como el almacén real. */
 private class AlmacenFalso : AlmacenCarrito {
     val guardado = mutableMapOf<String?, String>()
@@ -106,7 +113,7 @@ class CatalogoFavoritosTest {
     }
 
     private fun vm(catalogo: FuenteCatalogo = CatalogoFalso(producto("forro")), favoritos: FuenteFavoritos = FavoritosFalso(), almacen: AlmacenCarrito = AlmacenFalso()) =
-        ViewModel(RepoImpl(Manager(almacen), catalogo, favoritos))
+        ViewModel(RepoImpl(Manager(almacen, SinPedidos), catalogo, favoritos, SinPedidos))
 
     private val ViewModel.ids get() = uiState.value.favoritos.map { it.id }
     private val ViewModel.aviso get() = uiState.value.aviso?.texto
@@ -390,16 +397,6 @@ class CatalogoFavoritosTest {
         assertEquals(emptyList(), vm.carrito)   // no se suma dos veces
         vm.cambiarUsuario("ana")
         assertEquals(listOf("forro" to 3, "tacon" to 1), vm.carrito)
-    }
-
-    @Test fun pedidoConfirmadoVaciaElCarritoGuardado() {
-        val p = producto("forro"); val vm = vm(CatalogoFalso(p))
-        vm.cambiarUsuario("ana")
-        vm.agregarAlCarrito(p, 24, "Único", 1)
-        vm.confirmarPedido(DatosPedido("Ana", "55", "c", "c", "c", "e", "01000", "", MetodoPago.EFECTIVO))
-        vm.cambiarUsuario(null)
-        vm.cambiarUsuario("ana")
-        assertEquals(emptyList(), vm.carrito)
     }
 
     @Test fun alPagarSeUsaElPrecioActual() {

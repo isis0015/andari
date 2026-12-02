@@ -1,6 +1,7 @@
 package com.example.andari.data
 
 import com.example.andari.domain.ErrorDatos
+import com.example.andari.domain.ErrorPedido
 import com.example.andari.domain.ProblemaStock
 import com.example.andari.domain.Repository
 import com.example.andari.domain.ResultadoCarrito
@@ -21,7 +22,8 @@ import kotlinx.coroutines.CancellationException
 class RepoImpl(
     private val manager: Manager,
     private val catalogo: FuenteCatalogo,
-    private val favoritos: FuenteFavoritos
+    private val favoritos: FuenteFavoritos,
+    private val pedidos: FuentePedidos
 ) : Repository {
 
     // ---------- Catálogo ----------
@@ -88,7 +90,25 @@ class RepoImpl(
         }
     }
 
-    override fun confirmarPedido(datos: DatosPedido): Pedido = manager.confirmarPedido(datos)
+    // ---------- Pedidos ----------
+
+    override suspend fun confirmarPedido(datos: DatosPedido): Pedido {
+        val items = manager.obtenerCarrito().toList()
+        return try {
+            manager.confirmarPedido(datos)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ErrorPedido) {
+            throw e
+        } catch (e: PostgrestRestException) {
+            throw errorDePedido(e.code, e.error, items, e)
+        } catch (e: Exception) {
+            // Sin internet, tiempo agotado o respuesta ilegible: no se sabe si se guardó
+            throw ErrorPedido.SinRespuesta(e)
+        }
+    }
+
+    override suspend fun obtenerPedidos(): List<Pedido> = traducirErrores { pedidos.pedidos() }
 
     // ---------- Favoritos ----------
 

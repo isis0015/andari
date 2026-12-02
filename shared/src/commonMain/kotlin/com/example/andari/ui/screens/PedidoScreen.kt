@@ -1,6 +1,7 @@
 package com.example.andari.ui.screens
 
 import com.example.andari.ui.diseno.ImagenesProducto
+import com.example.andari.ui.diseno.formatoPrecio
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -44,7 +45,9 @@ fun PedidoScreen(
     items: List<CartItem>,
     total: Double,
     onBackClick: () -> Unit = {},
-    onAceptar: (DatosPedido) -> Unit = {}
+    onAceptar: (DatosPedido) -> Unit = {},
+    confirmando: Boolean = false,
+    error: String? = null
 ) {
     var nombre by remember { mutableStateOf("") }
     var telefono by remember { mutableStateOf("") }
@@ -106,7 +109,7 @@ fun PedidoScreen(
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
             )
 
-            if (items.isEmpty()) {
+            if (items.isEmpty() && !confirmando) {
                 Column(
                     Modifier.fillMaxWidth().weight(1f).padding(32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -131,7 +134,7 @@ fun PedidoScreen(
                         Spacer(Modifier.height(8.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Total", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = AndariColores.TextoOscuro)
-                            Text("$${total.toInt()}", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = AndariColores.TextoOscuro)
+                            Text(formatoPrecio(total), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = AndariColores.TextoOscuro)
                         }
                     }
 
@@ -194,7 +197,14 @@ fun PedidoScreen(
 
                 // Botón fijo abajo
                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp)) {
-                    BotonAndari("ACEPTAR") {
+                    if (error != null) {
+                        Text(
+                            error, color = Color(0xFFC62828), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                        )
+                    }
+                    BotonAndari("ACEPTAR", cargando = confirmando) {
                         intentoEnviar = true
                         if (formularioOk) {
                             onAceptar(
@@ -212,15 +222,21 @@ fun PedidoScreen(
 }
 
 @Composable
-internal fun BotonAndari(texto: String, onClick: () -> Unit) {
+internal fun BotonAndari(texto: String, cargando: Boolean = false, onClick: () -> Unit) {
     Button(
-        onClick = onClick,
+        onClick = { if (!cargando) onClick() },
         modifier = Modifier.fillMaxWidth().height(52.dp),
         shape = RoundedCornerShape(26.dp),
         colors = ButtonDefaults.buttonColors(containerColor = Amarillo, contentColor = AndariColores.TextoOscuro),
         elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
     ) {
-        Text(texto, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+        if (cargando) {
+            CircularProgressIndicator(
+                color = AndariColores.TextoOscuro, strokeWidth = 2.5.dp, modifier = Modifier.size(24.dp)
+            )
+        } else {
+            Text(texto, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+        }
     }
 }
 
@@ -252,9 +268,9 @@ private fun FilaResumen(item: CartItem) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(item.nombre, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = AndariColores.TextoOscuro, maxLines = 2)
-            Text("Talla ${item.talla} · ${item.color} · ${item.cantidad} x $${item.precio.toInt()}", fontSize = 12.sp, color = AndariColores.GrisTexto)
+            Text("Talla ${item.talla} · ${item.color} · ${item.cantidad} x ${formatoPrecio(item.precio)}", fontSize = 12.sp, color = AndariColores.GrisTexto)
         }
-        Text("$${item.subtotal.toInt()}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AndariColores.TextoOscuro)
+        Text(formatoPrecio(item.subtotal), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AndariColores.TextoOscuro)
     }
 }
 

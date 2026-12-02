@@ -21,7 +21,8 @@ data class DatosPedido(
     val metodoPago: MetodoPago
 ) {
     val direccionCompleta: String
-        get() = "$calle, Col. $colonia, $ciudad, $estado, C.P. $codigoPostal"
+        get() = "$calle, Col. $colonia, $ciudad, $estado, C.P. $codigoPostal" +
+            if (referencias.isBlank()) "" else " (Referencias: $referencias)"
 }
 
 enum class EstadoPedido { PENDIENTE, PAGADO, ENVIADO, ENTREGADO, CANCELADO }
@@ -33,6 +34,8 @@ data class Pedido(
     val estado: EstadoPedido,
     val fecha: Instant,
     val total: Double,
-    val datos: DatosPedido,
-    val items: List<CartItem>
+    val nombre: String,
+    val telefono: String,
+    val direccion: String,
+    val metodoPago: MetodoPago
 )

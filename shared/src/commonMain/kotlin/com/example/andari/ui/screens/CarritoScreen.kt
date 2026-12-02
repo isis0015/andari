@@ -1,6 +1,7 @@
 package com.example.andari.ui.screens
 
 import com.example.andari.ui.diseno.ImagenesProducto
+import com.example.andari.ui.diseno.formatoPrecio
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -178,7 +179,7 @@ fun CarritoScreen(
                                     color = TextDark
                                 )
                                 Text(
-                                    text = "$${total.toInt()}",
+                                    text = formatoPrecio(total),
                                     fontSize = 22.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = TextDark
@@ -323,7 +324,7 @@ private fun CartItemRow(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "$${item.precio.toInt()}",
+                    text = formatoPrecio(item.precio),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = TextDark

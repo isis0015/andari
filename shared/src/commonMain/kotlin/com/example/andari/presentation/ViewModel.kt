@@ -1,6 +1,7 @@
 package com.example.andari.presentation
 
 import com.example.andari.domain.ErrorDatos
+import com.example.andari.domain.ErrorPedido
 import com.example.andari.domain.Repository
 import com.example.andari.domain.ResultadoCarrito
 import com.example.andari.domain.TipoErrorDatos
@@ -35,7 +36,11 @@ class ViewModel(private val repo: Repository) : PreComposeViewModel() {
         val totalCarrito: Double = 0.0,
         /** true mientras se revisa el stock en internet. */
         val carritoOcupado: Boolean = false,
+        /** true mientras se envía el pedido (bloquea el botón para no duplicarlo). */
+        val confirmando: Boolean = false,
+        val errorPedido: String? = null,
         val ultimoPedido: Pedido? = null,
+        val pedidos: EstadoCarga<List<Pedido>> = EstadoCarga.Cargando,
         val aviso: Aviso? = null
     )
 
@@ -129,10 +134,53 @@ class ViewModel(private val repo: Repository) : PreComposeViewModel() {
         }
     }
 
-    fun confirmarPedido(datos: DatosPedido) {
-        val pedido = repo.confirmarPedido(datos)
-        actualizarCarrito()
-        _uiState.update { it.copy(ultimoPedido = pedido) }
+    // ---------- Pedidos ----------
+
+    fun confirmarPedido(datos: DatosPedido, alTerminar: () -> Unit) {
+        if (_uiState.value.confirmando) return
+        val dueno = usuarioId ?: return
+        _uiState.update { it.copy(confirmando = true, errorPedido = null) }
+        viewModelScope.launch {
+            try {
+                val pedido = repo.confirmarPedido(datos)
+                if (usuarioId == dueno) {
+                    _uiState.update { it.copy(ultimoPedido = pedido) }
+                    alTerminar()
+                }
+            } catch (e: ErrorPedido) {
+                if (usuarioId == dueno) _uiState.update { it.copy(errorPedido = textoDe(e)) }
+            } finally {
+                actualizarCarrito()
+                _uiState.update { it.copy(confirmando = false) }
+            }
+        }
+    }
+
+    fun limpiarErrorPedido() = _uiState.update { it.copy(errorPedido = null) }
+
+    /** También es la acción del botón Reintentar. Si ya había lista, la deja visible mientras actualiza. */
+    fun cargarPedidos() {
+        val dueno = usuarioId ?: return
+        if (_uiState.value.pedidos !is EstadoCarga.Exito) {
+            _uiState.update { it.copy(pedidos = EstadoCarga.Cargando) }
+        }
+        viewModelScope.launch {
+            val estado = try {
+                val pedidos = repo.obtenerPedidos()
+                if (pedidos.isEmpty()) EstadoCarga.Vacio else EstadoCarga.Exito(pedidos)
+            } catch (e: ErrorDatos) {
+                EstadoCarga.Error(mensajeDe(e))
+            }
+            if (usuarioId == dueno) _uiState.update { it.copy(pedidos = estado) }
+        }
+    }
+
+    private fun textoDe(e: ErrorPedido): String = when (e) {
+        is ErrorPedido.SinStock -> textoSinStock(e.nombreProducto, e.talla, e.disponible)
+        is ErrorPedido.SinSesion -> "Tu sesión expiró. Vuelve a iniciar sesión."
+        is ErrorPedido.SinRespuesta ->
+            "No hubo respuesta. Antes de intentarlo otra vez, revisa en tu Perfil si el pedido se guardó."
+        is ErrorPedido.Rechazado -> "No se pudo guardar el pedido. Revisa tus datos e inténtalo de nuevo."
     }
 
     /** Una acción a la vez: ignora toques repetidos mientras se revisa el stock. */
@@ -179,7 +227,12 @@ class ViewModel(private val repo: Repository) : PreComposeViewModel() {
         actualizarCarrito()
         confirmados = emptyList()
         pendientes.clear()
-        _uiState.update { it.copy(favoritos = emptyList(), cargaFavoritos = EstadoCarga.Vacio) }
+        _uiState.update {
+            it.copy(
+                favoritos = emptyList(), cargaFavoritos = EstadoCarga.Vacio,
+                pedidos = EstadoCarga.Cargando, ultimoPedido = null, errorPedido = null
+            )
+        }
         if (id != null) cargarFavoritos()
     }
 

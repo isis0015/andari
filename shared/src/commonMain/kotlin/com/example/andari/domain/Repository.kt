@@ -26,7 +26,10 @@ interface Repository {
     /** Actualiza los precios y devuelve los artículos que ya no alcanzan con el stock (vacío = todo bien). */
     suspend fun revisarCarrito(): List<ProblemaStock>
 
-    fun confirmarPedido(datos: DatosPedido): Pedido
+    // Pedidos (Supabase), del usuario con sesión
+    /** Lanza [ErrorPedido]. Solo si funciona quita del carrito lo comprado. */
+    suspend fun confirmarPedido(datos: DatosPedido): Pedido
+    suspend fun obtenerPedidos(): List<Pedido>
 
     // Favoritos (Supabase), del usuario con sesión
     suspend fun obtenerFavoritos(): List<Favorito>

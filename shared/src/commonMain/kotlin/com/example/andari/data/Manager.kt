@@ -2,27 +2,21 @@ package com.example.andari.data
 
 import com.example.andari.model.CartItem
 import com.example.andari.model.DatosPedido
-import com.example.andari.model.EstadoPedido
 import com.example.andari.model.Pedido
 import com.example.andari.model.Producto
-import com.example.andari.model.Rol
-import com.example.andari.model.Usuario
-import kotlin.time.Clock
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
- * Carrito (guardado en el teléfono, uno por cuenta) y pedidos locales (en memoria).
- * El catálogo y los favoritos viven en Supabase.
+ * Carrito guardado en el teléfono, uno por cuenta.
+ * El catálogo, los favoritos y los pedidos viven en Supabase.
  */
-class Manager(private val almacen: AlmacenCarrito) {
+class Manager(private val almacen: AlmacenCarrito, private val pedidos: FuentePedidos) {
     /** Cuenta dueña del carrito que se está usando. null = sin sesión. */
     var dueno: String? = null
         private set
 
     private val carrito = almacen.leer(null).toMutableList()
-    private val pedidos = mutableListOf<Pedido>()
-
-    // TODO: reemplazar por el usuario con sesión cuando el pedido se guarde en Supabase.
-    private val usuarioLocal = Usuario(id = "local", nombre = "Invitado", correo = "", rol = Rol.CLIENTE)
 
     fun obtenerCarrito(): List<CartItem> = carrito
 
@@ -103,23 +97,34 @@ class Manager(private val almacen: AlmacenCarrito) {
 
     fun totalCarrito(): Double = carrito.sumOf { it.subtotal }
 
-    // Genera el pedido con lo que hay en el carrito y vacía el carrito
-    fun confirmarPedido(datos: DatosPedido): Pedido {
-        val consecutivo = 1001 + pedidos.size
-        val pedido = Pedido(
-            id = "local-$consecutivo",
-            numero = "AND-$consecutivo",
-            clienteId = usuarioLocal.id,
-            estado = EstadoPedido.PENDIENTE,
-            fecha = Clock.System.now(),
-            total = totalCarrito(),
-            datos = datos,
-            items = carrito.toList()
-        )
-        pedidos.add(pedido)
-        carrito.clear()
-        guardar()
-        return pedido
+    /**
+     * Guarda el pedido en Supabase y quita del carrito lo comprado. Si falla, el carrito no cambia.
+     * NonCancellable: una vez enviado no se abandona a medias aunque se cierre la pantalla.
+     */
+    suspend fun confirmarPedido(datos: DatosPedido): Pedido = withContext(NonCancellable) {
+        val comprador = dueno
+        val comprado = carrito.toList()
+        val pedido = pedidos.confirmar(comprado, datos)
+        quitarComprado(comprador, comprado)
+        pedido
+    }
+
+    /** Quita solo lo que se compró, del carrito de quien compró (pudo cambiar mientras se enviaba). */
+    private fun quitarComprado(comprador: String?, comprado: List<CartItem>) {
+        fun restar(items: List<CartItem>): List<CartItem> = items.mapNotNull { item ->
+            val cantidad = comprado
+                .firstOrNull { it.id == item.id && it.talla == item.talla && it.color == item.color }
+                ?.cantidad ?: 0
+            item.copy(cantidad = item.cantidad - cantidad).takeIf { it.cantidad > 0 }
+        }
+        if (comprador == dueno) {
+            val quedan = restar(carrito)
+            carrito.clear()
+            carrito.addAll(quedan)
+            guardar()
+        } else {
+            almacen.guardar(comprador, restar(almacen.leer(comprador)))
+        }
     }
 
     private fun indiceEnCarrito(item: CartItem): Int =
