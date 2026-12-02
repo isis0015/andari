@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import com.example.andari.ui.components.Caja
+import com.example.andari.ui.components.Cargando
 import com.example.andari.ui.components.Campo
 import com.example.andari.ui.components.Glifo
 import com.example.andari.ui.components.Imagen
@@ -22,7 +23,9 @@ import com.example.andari.ui.theme.Fuentes
 @Composable
 fun CrearCuentaScreen(
     onAtras: () -> Unit,
-    onGuardar: () -> Unit
+    onGuardar: (nombre: String, correo: String, clave: String) -> Unit,
+    cargando: Boolean = false,
+    error: String? = null
 ) {
     val raleway = Fuentes.raleway()
     val poppins = Fuentes.poppins()
@@ -80,10 +83,23 @@ fun CrearCuentaScreen(
         )
 
         
-        Caja(20f, 572f, 335f, 50f, AndariColores.DoradoClaro, 12f, onClick = onGuardar)
-        Texto(
-            "Guardar", 20f, 586f, 16f, Color.Black, montserrat,
-            w = 335f, peso = FontWeight.Bold, alinear = TextAlign.Center, onClick = onGuardar
-        )
+        val guardar = { if (!cargando) onGuardar(nombre, correo, clave) }
+        Caja(20f, 572f, 335f, 50f, AndariColores.DoradoClaro, 12f, onClick = guardar)
+        if (cargando) {
+            Cargando(175.5f, 585f, 24f)
+        } else {
+            Texto(
+                "Guardar", 20f, 586f, 16f, Color.Black, montserrat,
+                w = 335f, peso = FontWeight.Bold, alinear = TextAlign.Center, onClick = guardar
+            )
+        }
+
+        // Error debajo del botón
+        if (error != null) {
+            Texto(
+                error, 20f, 634f, 12f, AndariColores.TextoError, poppins,
+                w = 335f, peso = FontWeight.Medium, alinear = TextAlign.Center, interlineado = 16f
+            )
+        }
     }
 }

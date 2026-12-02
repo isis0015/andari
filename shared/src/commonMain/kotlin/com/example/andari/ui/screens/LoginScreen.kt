@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import com.example.andari.ui.components.Caja
+import com.example.andari.ui.components.Cargando
 import com.example.andari.ui.components.Campo
 import com.example.andari.ui.components.Glifo
 import com.example.andari.ui.components.Imagen
@@ -21,9 +22,12 @@ import com.example.andari.ui.theme.Fuentes
 
 @Composable
 fun LoginScreen(
-    onEntrar: () -> Unit,
+    onEntrar: (correo: String, clave: String) -> Unit,
     onOlvide: () -> Unit,
-    onInicio: () -> Unit
+    onInicio: () -> Unit,
+    cargando: Boolean = false,
+    error: String? = null,
+    aviso: String? = null
 ) {
     val nunito = Fuentes.nunito()
     val inter = Fuentes.inter()
@@ -60,11 +64,26 @@ fun LoginScreen(
         Linea(76f, 519.5f, 214f, AndariColores.LineaCampo)
 
 
-        Caja(92f, 577f, 189f, 48f, AndariColores.DoradoClaro, 10f, onClick = onEntrar)
-        Texto(
-            "Entrar", 148f, 589f, 17f, Color.Black, montserrat,
-            w = 90f, peso = FontWeight.Bold, onClick = onEntrar
-        )
+        // Error (rojo) o aviso (verde), entre la contraseña y el botón
+        val mensaje = error ?: aviso
+        if (mensaje != null) {
+            Texto(
+                mensaje, 50f, 532f, 12f,
+                if (error != null) AndariColores.TextoError else AndariColores.TextoAviso, inter,
+                w = 261f, peso = FontWeight.Bold, alinear = TextAlign.Center, interlineado = 15f
+            )
+        }
+
+        val entrar = { if (!cargando) onEntrar(correo, clave) }
+        Caja(92f, 577f, 189f, 48f, AndariColores.DoradoClaro, 10f, onClick = entrar)
+        if (cargando) {
+            Cargando(174.5f, 589f, 24f)
+        } else {
+            Texto(
+                "Entrar", 148f, 589f, 17f, Color.Black, montserrat,
+                w = 90f, peso = FontWeight.Bold, onClick = entrar
+            )
+        }
 
         Texto(
             "¿Olviaste tú contraseña? ", 110f, 641f, 12f, AndariColores.TextoOlvidaste, inter,
