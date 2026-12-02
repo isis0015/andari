@@ -1,10 +1,5 @@
 package com.example.andari
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -12,18 +7,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import com.example.andari.data.AuthManager
 import com.example.andari.data.AuthRepoImpl
+import com.example.andari.data.CatalogoManager
+import com.example.andari.data.FavoritosManager
 import com.example.andari.data.Manager
 import com.example.andari.data.RepoImpl
 import com.example.andari.model.Categoria
+import com.example.andari.model.Producto
 import com.example.andari.model.Usuario
 import com.example.andari.presentation.AuthViewModel
+import com.example.andari.presentation.EstadoCarga
 import com.example.andari.presentation.ViewModel
+import com.example.andari.ui.components.AvisoFlotante
+import com.example.andari.ui.components.PantallaCargando
+import com.example.andari.ui.components.PantallaMensaje
 import com.example.andari.ui.diseno.DisenoProductos
 import com.example.andari.ui.screens.ArticuloScreen
 import com.example.andari.ui.screens.CarritoScreen
@@ -38,7 +36,6 @@ import com.example.andari.ui.screens.MenuNinoScreen
 import com.example.andari.ui.screens.PedidoScreen
 import com.example.andari.ui.screens.PerfilScreen
 import com.example.andari.ui.screens.RecuperarScreen
-import com.example.andari.ui.theme.AndariColores
 import moe.tlaster.precompose.PreComposeApp
 import moe.tlaster.precompose.navigation.NavHost
 import moe.tlaster.precompose.navigation.NavOptions
@@ -56,7 +53,7 @@ fun App() {
         val navigator = rememberNavigator()
 
         val viewModel = viewModel(modelClass = ViewModel::class) {
-            ViewModel(RepoImpl(Manager))
+            ViewModel(RepoImpl(Manager, CatalogoManager, FavoritosManager))
         }
         val uiState by viewModel.uiState.collectAsState()
 
@@ -64,6 +61,9 @@ fun App() {
             AuthViewModel(AuthRepoImpl(AuthManager))
         }
         val auth by authViewModel.estado.collectAsState()
+
+        // Los favoritos son de quien tiene la sesión
+        LaunchedEffect(auth.usuario?.id) { viewModel.cambiarUsuario(auth.usuario?.id) }
 
         // Al abrir la app: esperar a que se restaure la sesión guardada
         if (auth.iniciando) {
@@ -81,6 +81,15 @@ fun App() {
                 destinoPendiente = ruta
                 authViewModel.limpiarMensajes()
                 navigator.navigate("/login")
+            }
+        }
+
+        // El corazón necesita sesión; después del login regresa al menú donde estaba
+        fun alternarFavorito(producto: Producto, menu: String) {
+            if (auth.usuario != null) {
+                viewModel.alternarFavorito(producto, DisenoProductos.tallaInicial(producto))
+            } else {
+                irProtegido(menu)
             }
         }
 
@@ -180,7 +189,8 @@ fun App() {
             }
             scene("/menu_dama") {
                 MenuDamaScreen(
-                    productos = uiState.productos[Categoria.DAMA].orEmpty(),
+                    estado = uiState.catalogo.getValue(Categoria.DAMA),
+                    onReintentar = { viewModel.cargarProductos(Categoria.DAMA) },
                     onArticulo = { id -> navigator.navigate("/articulo/$id") },
                     onCaballero = { navigator.navigate("/menu_caballero") },
                     onNino = { navigator.navigate("/menu_nino") },
@@ -188,12 +198,13 @@ fun App() {
                     onCarrito = { irProtegido("/carrito") },
                     onFavoritos = { irProtegido("/favoritos") },
                     favoritosIds = uiState.favoritos.map { it.id },
-                    onToggleFavorito = { producto -> viewModel.alternarFavorito(producto, DisenoProductos.articulo(producto).tallaInicial) }
+                    onToggleFavorito = { producto -> alternarFavorito(producto, "/menu_dama") }
                 )
             }
             scene("/menu_caballero") {
                 MenuCaballeroScreen(
-                    productos = uiState.productos[Categoria.CABALLERO].orEmpty(),
+                    estado = uiState.catalogo.getValue(Categoria.CABALLERO),
+                    onReintentar = { viewModel.cargarProductos(Categoria.CABALLERO) },
                     onArticulo = { id -> navigator.navigate("/articulo/$id") },
                     onDama = { navigator.navigate("/menu_dama") },
                     onNino = { navigator.navigate("/menu_nino") },
@@ -201,12 +212,13 @@ fun App() {
                     onCarrito = { irProtegido("/carrito") },
                     onFavoritos = { irProtegido("/favoritos") },
                     favoritosIds = uiState.favoritos.map { it.id },
-                    onToggleFavorito = { producto -> viewModel.alternarFavorito(producto, DisenoProductos.articulo(producto).tallaInicial) }
+                    onToggleFavorito = { producto -> alternarFavorito(producto, "/menu_caballero") }
                 )
             }
             scene("/menu_nino") {
                 MenuNinoScreen(
-                    productos = uiState.productos[Categoria.NINO].orEmpty(),
+                    estado = uiState.catalogo.getValue(Categoria.NINO),
+                    onReintentar = { viewModel.cargarProductos(Categoria.NINO) },
                     onArticulo = { id -> navigator.navigate("/articulo/$id") },
                     onDama = { navigator.navigate("/menu_dama") },
                     onCaballero = { navigator.navigate("/menu_caballero") },
@@ -214,20 +226,32 @@ fun App() {
                     onCarrito = { irProtegido("/carrito") },
                     onFavoritos = { irProtegido("/favoritos") },
                     favoritosIds = uiState.favoritos.map { it.id },
-                    onToggleFavorito = { producto -> viewModel.alternarFavorito(producto, DisenoProductos.articulo(producto).tallaInicial) }
+                    onToggleFavorito = { producto -> alternarFavorito(producto, "/menu_nino") }
                 )
             }
             scene("/articulo/{id}") { entrada ->
                 val id = entrada.path<String>("id") ?: "forro"
-                ArticuloScreen(
-                    producto = viewModel.buscarProducto(id),
-                    onVolverAlMenu = { navigator.goBack() },
-                    onAgregar = { producto, talla, cantidad ->
-                        viewModel.agregarAlCarrito(producto, talla, cantidad)
-                        irProtegido("/carrito")
-                    },
-                    onCarrito = { irProtegido("/carrito") }
-                )
+                LaunchedEffect(id) { viewModel.abrirArticulo(id) }
+                // Evita mostrar por un instante el producto que se abrió antes
+                val articulo = if (uiState.articuloId == id) uiState.articulo else EstadoCarga.Cargando
+                when (articulo) {
+                    EstadoCarga.Cargando -> PantallaCargando()
+                    is EstadoCarga.Error -> PantallaMensaje(
+                        articulo.mensaje, "Reintentar", { viewModel.abrirArticulo(id) }, { navigator.goBack() }
+                    )
+                    EstadoCarga.Vacio -> PantallaMensaje(
+                        "Este producto ya no está disponible.", null, {}, { navigator.goBack() }
+                    )
+                    is EstadoCarga.Exito -> ArticuloScreen(
+                        producto = articulo.datos,
+                        onVolverAlMenu = { navigator.goBack() },
+                        onAgregar = { producto, talla, color, cantidad ->
+                            viewModel.agregarAlCarrito(producto, talla, color, cantidad) { irProtegido("/carrito") }
+                        },
+                        onCarrito = { irProtegido("/carrito") },
+                        agregando = uiState.carritoOcupado
+                    )
+                }
             }
             scene("/carrito") {
                 Protegida(auth.usuario, navigator, "/carrito") {
@@ -237,7 +261,8 @@ fun App() {
                         onIncreaseQuantity = { item -> viewModel.aumentarCantidad(item) },
                         onDecreaseQuantity = { item -> viewModel.disminuirCantidad(item) },
                         onRemoveItem = { item -> viewModel.quitarDelCarrito(item) },
-                        onCheckoutClick = { irProtegido("/pedido") }
+                        onCheckoutClick = { viewModel.revisarCarrito { irProtegido("/pedido") } },
+                        ocupado = uiState.carritoOcupado
                     )
                 }
             }
@@ -270,7 +295,9 @@ fun App() {
                         onCarritoClick = { irProtegido("/carrito") },
                         onPerfilClick = { irProtegido("/perfil") },
                         onFavoritoClick = { favorito -> navigator.navigate("/articulo/${favorito.id}") },
-                        onRemoveFavorito = { favorito -> viewModel.quitarFavorito(favorito) }
+                        onRemoveFavorito = { favorito -> viewModel.quitarFavorito(favorito) },
+                        carga = uiState.cargaFavoritos,
+                        onReintentar = { viewModel.cargarFavoritos() }
                     )
                 }
             }
@@ -292,6 +319,9 @@ fun App() {
                 }
             }
         }
+
+        // Mensajes cortos (stock, favoritos) encima de cualquier pantalla
+        AvisoFlotante(uiState.aviso) { id -> viewModel.limpiarAviso(id) }
     }
 }
 
@@ -312,19 +342,5 @@ private fun Protegida(
         LaunchedEffect(Unit) {
             navigator.navigate("/login", NavOptions(popUpTo = PopUpTo(ruta, inclusive = true)))
         }
-    }
-}
-
-@Composable
-private fun PantallaCargando() {
-    Box(
-        modifier = Modifier.fillMaxSize().background(Color.White),
-        contentAlignment = Alignment.Center
-    ) {
-        CircularProgressIndicator(
-            color = AndariColores.Cafe,
-            strokeWidth = 3.dp,
-            modifier = Modifier.size(40.dp)
-        )
     }
 }

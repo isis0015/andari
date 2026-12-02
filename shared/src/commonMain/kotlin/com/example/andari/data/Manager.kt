@@ -1,41 +1,28 @@
 package com.example.andari.data
 
-
 import com.example.andari.model.CartItem
 import com.example.andari.model.DatosPedido
 import com.example.andari.model.EstadoPedido
 import com.example.andari.model.Pedido
-import com.example.andari.model.Catalogo
-import com.example.andari.model.Categoria
-import com.example.andari.model.Favorito
 import com.example.andari.model.Producto
 import com.example.andari.model.Rol
 import com.example.andari.model.Usuario
-import com.example.andari.model.colorPara
 import kotlin.time.Clock
 
-
+/** Carrito y pedidos locales (en memoria). El catálogo y los favoritos viven en Supabase. */
 object Manager {
     private val carrito = mutableListOf<CartItem>()
-    private val favoritos = mutableListOf<Favorito>()
     private val pedidos = mutableListOf<Pedido>()
 
-    // TODO: reemplazar por el usuario autenticado cuando exista el login real.
+    // TODO: reemplazar por el usuario con sesión cuando el pedido se guarde en Supabase.
     private val usuarioLocal = Usuario(id = "local", nombre = "Invitado", correo = "", rol = Rol.CLIENTE)
-
-
-    // Por ahora el catálogo es local (model/Catalogo); aquí se conectará Supabase.
-    fun obtenerProductos(categoria: Categoria): List<Producto> =
-        Catalogo.productos.filter { it.categoria == categoria && it.activo }
-
-    fun buscarProducto(id: String): Producto = Catalogo.buscar(id)
-
 
     fun obtenerCarrito(): List<CartItem> = carrito
 
+    fun cantidadEnCarrito(productoId: String, talla: Int, color: String): Int =
+        carrito.firstOrNull { it.id == productoId && it.talla == talla && it.color == color }?.cantidad ?: 0
 
-    fun agregarAlCarrito(producto: Producto, talla: Int, cantidad: Int) {
-        val color = producto.colorPara(talla)
+    fun agregarAlCarrito(producto: Producto, talla: Int, color: String, cantidad: Int) {
         val indice = carrito.indexOfFirst { it.id == producto.id && it.talla == talla && it.color == color }
         if (indice != -1) {
             val actual = carrito[indice]
@@ -95,36 +82,4 @@ object Manager {
 
     private fun indiceEnCarrito(item: CartItem): Int =
         carrito.indexOfFirst { it.id == item.id && it.talla == item.talla && it.color == item.color }
-
-
-    fun obtenerFavoritos(): List<Favorito> = favoritos
-
-    fun esFavorito(id: String): Boolean = favoritos.any { it.id == id }
-
-    fun agregarFavorito(producto: Producto, talla: Int) {
-        if (!esFavorito(producto.id)) {
-            favoritos.add(
-                Favorito(
-                    id = producto.id,
-                    nombre = producto.nombre,
-                    talla = "Talla $talla",
-                    precio = producto.precio,
-                    imagen = producto.imagen
-                )
-            )
-        }
-    }
-
-    fun quitarFavorito(favorito: Favorito) {
-        favoritos.removeAll { it.id == favorito.id }
-    }
-
-
-    fun alternarFavorito(producto: Producto, talla: Int) {
-        if (esFavorito(producto.id)) {
-            favoritos.removeAll { it.id == producto.id }
-        } else {
-            agregarFavorito(producto, talla)
-        }
-    }
 }

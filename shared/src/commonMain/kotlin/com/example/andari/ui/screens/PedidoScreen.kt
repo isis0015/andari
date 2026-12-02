@@ -242,7 +242,7 @@ private fun FilaResumen(item: CartItem) {
             Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFF9F9F9)),
             contentAlignment = Alignment.Center
         ) {
-            ImagenesProducto.menu(item.imagen)?.let { recurso ->
+            ImagenesProducto.menu(item.id, item.imagen)?.let { recurso ->
                 Image(
                     painterResource(recurso), item.nombre,
                     Modifier.fillMaxSize().padding(3.dp), contentScale = ContentScale.Fit
@@ -252,7 +252,7 @@ private fun FilaResumen(item: CartItem) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(item.nombre, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = AndariColores.TextoOscuro, maxLines = 2)
-            Text("Talla ${item.talla} · ${item.cantidad} x $${item.precio.toInt()}", fontSize = 12.sp, color = AndariColores.GrisTexto)
+            Text("Talla ${item.talla} · ${item.color} · ${item.cantidad} x $${item.precio.toInt()}", fontSize = 12.sp, color = AndariColores.GrisTexto)
         }
         Text("$${item.subtotal.toInt()}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AndariColores.TextoOscuro)
     }

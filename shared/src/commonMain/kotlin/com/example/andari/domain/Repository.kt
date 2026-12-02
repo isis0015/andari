@@ -3,26 +3,45 @@ package com.example.andari.domain
 import com.example.andari.model.CartItem
 import com.example.andari.model.Categoria
 import com.example.andari.model.DatosPedido
-import com.example.andari.model.Pedido
 import com.example.andari.model.Favorito
+import com.example.andari.model.Pedido
 import com.example.andari.model.Producto
 
+/** Las funciones suspend usan internet y lanzan [ErrorDatos] cuando algo falla. */
 interface Repository {
 
-    fun obtenerProductos(categoria: Categoria): List<Producto>
-    fun buscarProducto(id: String): Producto
+    // Catálogo (Supabase): solo productos activos, con sus variantes
+    suspend fun obtenerProductos(categoria: Categoria): List<Producto>
+    suspend fun buscarProducto(id: String): Producto?
 
+    // Carrito (local), validado contra el stock actual de Supabase
     fun obtenerCarrito(): List<CartItem>
-    fun agregarAlCarrito(producto: Producto, talla: Int, cantidad: Int)
-    fun aumentarCantidad(item: CartItem)
+    suspend fun agregarAlCarrito(producto: Producto, talla: Int, color: String, cantidad: Int): ResultadoCarrito
+    suspend fun aumentarCantidad(item: CartItem): ResultadoCarrito
     fun disminuirCantidad(item: CartItem)
     fun quitarDelCarrito(item: CartItem)
     fun totalCarrito(): Double
+
+    /** Artículos del carrito que ya no alcanzan con el stock actual (vacío = todo bien). */
+    suspend fun revisarCarrito(): List<ProblemaStock>
+
     fun confirmarPedido(datos: DatosPedido): Pedido
 
-
-    fun obtenerFavoritos(): List<Favorito>
-    fun agregarFavorito(producto: Producto, talla: Int)
-    fun quitarFavorito(favorito: Favorito)
-    fun alternarFavorito(producto: Producto, talla: Int)
+    // Favoritos (Supabase), del usuario con sesión
+    suspend fun obtenerFavoritos(): List<Favorito>
+    suspend fun agregarFavorito(favorito: Favorito)
+    suspend fun quitarFavorito(productoId: String)
 }
+
+sealed interface ResultadoCarrito {
+    data object Listo : ResultadoCarrito
+
+    /** No alcanza el stock. [disponible] es lo que hay en total (0 = agotado o ya no se vende). */
+    data class SinStock(val disponible: Int) : ResultadoCarrito
+}
+
+data class ProblemaStock(val item: CartItem, val disponible: Int)
+
+enum class TipoErrorDatos { SIN_CONEXION, SIN_SESION, SIN_PERMISO, DESCONOCIDO }
+
+class ErrorDatos(val tipo: TipoErrorDatos, causa: Throwable? = null) : Exception(tipo.name, causa)

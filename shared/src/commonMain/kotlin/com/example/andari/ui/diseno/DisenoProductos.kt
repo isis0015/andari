@@ -1,11 +1,12 @@
 package com.example.andari.ui.diseno
 
 import com.example.andari.model.Producto
+import com.example.andari.model.stockDeTalla
 import com.example.andari.model.tallas
 
 /**
  * Coordenadas de Figma (px de diseño) de cada producto en la tarjeta del menú.
- * [nombre] es el texto corto que muestra la tarjeta en Figma (puede diferir de Producto.nombre).
+ * [nombre] es el texto que muestra la tarjeta.
  */
 data class DisenoMenu(
     val nombre: String,
@@ -65,8 +66,32 @@ object DisenoProductos {
         "nino_tonos_cafe" to DisenoArticulo(12, 55f, 130f, 223f, 175f, 221f, 286f, 374f, 276f, 400f)
     )
 
-    fun menu(producto: Producto): DisenoMenu = menus[producto.id]
-        ?: DisenoMenu(producto.nombre, 42f, 325f, true, 69f, 335f, 87f, 67f, 109f, 400f, 69f, 444f, 135f, 435f)
+    // En Figma estas dos tarjetas usan un texto distinto al nombre del artículo.
+    // Se buscan por nombre: si el vendedor cambia el nombre, se muestra el nuevo.
+    private val nombresCortos: Map<String, String> = mapOf(
+        "Dama Forro de Colores Trenza" to "Dama Forro Colores Trenza",
+        "Dama Tacon Plataforma" to "Dama tacón plataforma"
+    )
+
+    fun menu(producto: Producto): DisenoMenu {
+        val diseno = menus[producto.id]
+            ?: DisenoMenu("", 42f, 325f, true, 69f, 335f, 87f, 67f, 109f, 400f, 69f, 444f, 135f, 435f)
+        return diseno.copy(nombre = nombresCortos[producto.nombre] ?: producto.nombre)
+    }
+
+    /** Mismo orden que Figma; los productos nuevos van al final, por nombre. */
+    fun enOrden(productos: List<Producto>): List<Producto> {
+        val lugares = menus.keys.withIndex().associate { (lugar, id) -> id to lugar }
+        return productos.sortedWith(compareBy({ lugares[it.id] ?: Int.MAX_VALUE }, { it.nombre }))
+    }
+
+    /** Talla seleccionada en Figma; si ya no existe, la primera con piezas (o la primera). */
+    fun tallaInicial(producto: Producto): Int? {
+        val deFigma = articulos[producto.id]?.tallaInicial
+        return producto.tallas.firstOrNull { it == deFigma }
+            ?: producto.tallas.firstOrNull { producto.stockDeTalla(it) > 0 }
+            ?: producto.tallas.firstOrNull()
+    }
 
     fun articulo(producto: Producto): DisenoArticulo = articulos[producto.id]
         ?: DisenoArticulo(producto.tallas.firstOrNull() ?: 0, 63f, 116f, 268f, 167f, 189f, 267f, 348f, 261f, 383f)

@@ -19,9 +19,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import com.example.andari.model.Categoria
 import com.example.andari.model.Producto
+import com.example.andari.presentation.EstadoCarga
 import com.example.andari.ui.components.ANCHO_TARJETA
 import com.example.andari.ui.components.Caja
 import com.example.andari.ui.components.Campo
+import com.example.andari.ui.components.Cargando
 import com.example.andari.ui.components.Imagen
 import com.example.andari.ui.components.MarcoFigma
 import com.example.andari.ui.components.ProductoCard
@@ -36,7 +38,8 @@ private const val ZONA_GRILLA_ALTO = 680f - ZONA_GRILLA_Y
 
 @Composable
 fun MenuDamaScreen(
-    productos: List<Producto>,
+    estado: EstadoCarga<List<Producto>>,
+    onReintentar: () -> Unit,
     onArticulo: (String) -> Unit,
     onCaballero: () -> Unit,
     onNino: () -> Unit,
@@ -48,7 +51,8 @@ fun MenuDamaScreen(
 ) {
     MenuCatalogo(
         seleccion = Categoria.DAMA,
-        productos = productos,
+        estado = estado,
+        onReintentar = onReintentar,
         onArticulo = onArticulo,
         onDama = {},
         onCaballero = onCaballero,
@@ -65,7 +69,8 @@ fun MenuDamaScreen(
 
 @Composable
 fun MenuCaballeroScreen(
-    productos: List<Producto>,
+    estado: EstadoCarga<List<Producto>>,
+    onReintentar: () -> Unit,
     onArticulo: (String) -> Unit,
     onDama: () -> Unit,
     onNino: () -> Unit,
@@ -77,7 +82,8 @@ fun MenuCaballeroScreen(
 ) {
     MenuCatalogo(
         seleccion = Categoria.CABALLERO,
-        productos = productos,
+        estado = estado,
+        onReintentar = onReintentar,
         onArticulo = onArticulo,
         onDama = onDama,
         onCaballero = {},
@@ -94,7 +100,8 @@ fun MenuCaballeroScreen(
 
 @Composable
 fun MenuNinoScreen(
-    productos: List<Producto>,
+    estado: EstadoCarga<List<Producto>>,
+    onReintentar: () -> Unit,
     onArticulo: (String) -> Unit,
     onDama: () -> Unit,
     onCaballero: () -> Unit,
@@ -106,7 +113,8 @@ fun MenuNinoScreen(
 ) {
     MenuCatalogo(
         seleccion = Categoria.NINO,
-        productos = productos,
+        estado = estado,
+        onReintentar = onReintentar,
         onArticulo = onArticulo,
         onDama = onDama,
         onCaballero = onCaballero,
@@ -124,7 +132,8 @@ fun MenuNinoScreen(
 @Composable
 private fun MenuCatalogo(
     seleccion: Categoria,
-    productos: List<Producto>,
+    estado: EstadoCarga<List<Producto>>,
+    onReintentar: () -> Unit,
     onArticulo: (String) -> Unit,
     onDama: () -> Unit,
     onCaballero: () -> Unit,
@@ -147,6 +156,7 @@ private fun MenuCatalogo(
     // Texto de búsqueda: estado de la pantalla (sobrevive al ir a un artículo y regresar)
     var busqueda by rememberSaveable { mutableStateOf("") }
     val texto = busqueda.trim()
+    val productos = if (estado is EstadoCarga.Exito) DisenoProductos.enOrden(estado.datos) else emptyList()
     val productosFiltrados = if (texto.isEmpty()) productos else productos.filter {
         DisenoProductos.menu(it).nombre.contains(texto, ignoreCase = true) || it.nombre.contains(texto, ignoreCase = true)
     }
@@ -221,11 +231,29 @@ private fun MenuCatalogo(
             }
         }
 
-        if (productosFiltrados.isEmpty()) {
+        // Cargando / Error / Vacío / sin resultados, al centro de la zona de la grilla
+        val centroY = ZONA_GRILLA_Y + ZONA_GRILLA_ALTO / 2f
+        val mensaje = when (estado) {
+            EstadoCarga.Cargando -> null
+            is EstadoCarga.Error -> estado.mensaje
+            EstadoCarga.Vacio -> "Aún no hay productos en esta sección"
+            is EstadoCarga.Exito -> if (productosFiltrados.isEmpty()) "No encontramos productos" else null
+        }
+        if (estado is EstadoCarga.Cargando) {
+            Cargando(162.5f, centroY - 18f, 36f, AndariColores.Cafe)
+        }
+        if (mensaje != null) {
             Texto(
-                "No encontramos productos", 42f, ZONA_GRILLA_Y + ZONA_GRILLA_ALTO / 2f - 10f, 14f,
+                mensaje, 42f, centroY - 10f, 14f,
                 AndariColores.GrisDescripcion, inter,
                 w = 2 * ANCHO_TARJETA + 11f, peso = FontWeight.Bold, alinear = TextAlign.Center
+            )
+        }
+        if (estado is EstadoCarga.Error) {
+            Caja(115.5f, centroY + 42f, 130f, 40f, AndariColores.DoradoClaro, 10f, onClick = onReintentar)
+            Texto(
+                "Reintentar", 115.5f, centroY + 52f, 14f, Color.Black, inter,
+                w = 130f, peso = FontWeight.Bold, alinear = TextAlign.Center, onClick = onReintentar
             )
         }
 

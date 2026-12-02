@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -46,6 +47,7 @@ import andari.shared.generated.resources.ic_carrito_menu
 import andari.shared.generated.resources.inicio_huaraches
 import andari.shared.generated.resources.logo_andari
 import com.example.andari.model.Favorito
+import com.example.andari.presentation.EstadoCarga
 import org.jetbrains.compose.resources.painterResource
 
 private val FondoArriba = Color(0xFFFCE3B5)
@@ -61,7 +63,9 @@ fun FavoritosScreen(
     onCarritoClick: () -> Unit = {},
     onFavoritoClick: (Favorito) -> Unit = {},
     onRemoveFavorito: (Favorito) -> Unit = {},
-    onPerfilClick: () -> Unit = {}
+    onPerfilClick: () -> Unit = {},
+    carga: EstadoCarga<Unit> = EstadoCarga.Vacio,
+    onReintentar: () -> Unit = {}
 ) {
     Box(
         modifier = Modifier
@@ -146,13 +150,43 @@ fun FavoritosScreen(
                             .padding(24.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "Aún no tienes favoritos.\nToca el corazón de un huarache para guardarlo aquí.",
-                            fontSize = 13.sp,
-                            color = Color.Gray,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 18.sp
-                        )
+                        when (carga) {
+                            EstadoCarga.Cargando -> CircularProgressIndicator(
+                                color = Color.Black,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(32.dp)
+                            )
+
+                            is EstadoCarga.Error -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = carga.mensaje,
+                                    fontSize = 13.sp,
+                                    color = Color.Gray,
+                                    textAlign = TextAlign.Center,
+                                    lineHeight = 18.sp
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = "Reintentar",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.Black,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(FondoArriba)
+                                        .clickable { onReintentar() }
+                                        .padding(horizontal = 24.dp, vertical = 10.dp)
+                                )
+                            }
+
+                            else -> Text(
+                                text = "Aún no tienes favoritos.\nToca el corazón de un huarache para guardarlo aquí.",
+                                fontSize = 13.sp,
+                                color = Color.Gray,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 18.sp
+                            )
+                        }
                     }
                 } else {
                     LazyColumn(
@@ -225,7 +259,7 @@ private fun FavoritoItem(
                 .background(Color(0xFFF3F3F3)),
             contentAlignment = Alignment.Center
         ) {
-            ImagenesProducto.menu(favorito.imagen)?.let { recurso ->
+            ImagenesProducto.menu(favorito.id, favorito.imagen)?.let { recurso ->
                 Image(
                     painter = painterResource(recurso),
                     contentDescription = favorito.nombre,
@@ -250,7 +284,7 @@ private fun FavoritoItem(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = favorito.talla,
+                text = favorito.talla?.let { "Talla $it" }.orEmpty(),
                 fontSize = 11.sp,
                 color = Color.Gray
             )
@@ -283,8 +317,8 @@ private fun FavoritoItem(
 fun FavoritosScreenPreview() {
     FavoritosScreen(
         favoritos = listOf(
-            Favorito(id = "forro", nombre = "Dama Forro de Colores Trenza", talla = "Talla 24", precio = 520.0),
-            Favorito(id = "nino_suela_negra", nombre = "Niño Forro Café con Suela Negra", talla = "Talla 12", precio = 420.0)
+            Favorito(id = "forro", nombre = "Dama Forro de Colores Trenza", talla = 24, precio = 520.0),
+            Favorito(id = "nino_suela_negra", nombre = "Niño Forro Café con Suela Negra", talla = 12, precio = 420.0)
         )
     )
 }

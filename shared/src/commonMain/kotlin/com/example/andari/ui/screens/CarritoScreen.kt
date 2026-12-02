@@ -51,7 +51,8 @@ fun CarritoScreen(
     onIncreaseQuantity: (CartItem) -> Unit = {},
     onDecreaseQuantity: (CartItem) -> Unit = {},
     onRemoveItem: (CartItem) -> Unit = {},
-    onCheckoutClick: () -> Unit = {}
+    onCheckoutClick: () -> Unit = {},
+    ocupado: Boolean = false
 ) {
     val total = items.sumOf { it.subtotal }
 
@@ -145,7 +146,7 @@ fun CarritoScreen(
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            items(items, key = { it.id to it.talla }) { item ->
+                            items(items, key = { "${it.id}|${it.talla}|${it.color}" }) { item ->
                                 CartItemRow(
                                     item = item,
                                     onIncrease = { onIncreaseQuantity(item) },
@@ -187,7 +188,7 @@ fun CarritoScreen(
                             Spacer(Modifier.height(16.dp))
 
                             Button(
-                                onClick = onCheckoutClick,
+                                onClick = { if (!ocupado) onCheckoutClick() },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(52.dp),
@@ -198,12 +199,20 @@ fun CarritoScreen(
                                 ),
                                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                             ) {
-                                Text(
-                                    text = "FINALIZAR COMPRA",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 1.sp
-                                )
+                                if (ocupado) {
+                                    CircularProgressIndicator(
+                                        color = TextDark,
+                                        strokeWidth = 2.5.dp,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                } else {
+                                    Text(
+                                        text = "FINALIZAR COMPRA",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        letterSpacing = 1.sp
+                                    )
+                                }
                             }
                         }
                     }
@@ -284,7 +293,7 @@ private fun CartItemRow(
                     .background(Color.White),
                 contentAlignment = Alignment.Center
             ) {
-                ImagenesProducto.menu(item.imagen)?.let { recurso ->
+                ImagenesProducto.menu(item.id, item.imagen)?.let { recurso ->
                     Image(
                         painter = painterResource(recurso),
                         contentDescription = item.nombre,
@@ -308,7 +317,7 @@ private fun CartItemRow(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "Talla ${item.talla}",
+                    text = "Talla ${item.talla} · Color ${item.color}",
                     fontSize = 12.sp,
                     color = TextHint
                 )
