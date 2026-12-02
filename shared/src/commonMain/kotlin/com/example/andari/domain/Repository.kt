@@ -14,7 +14,8 @@ interface Repository {
     suspend fun obtenerProductos(categoria: Categoria): List<Producto>
     suspend fun buscarProducto(id: String): Producto?
 
-    // Carrito (local), validado contra el stock actual de Supabase
+    // Carrito (local, uno por cuenta), validado contra el stock actual de Supabase
+    fun usarCarritoDe(usuarioId: String?)
     fun obtenerCarrito(): List<CartItem>
     suspend fun agregarAlCarrito(producto: Producto, talla: Int, color: String, cantidad: Int): ResultadoCarrito
     suspend fun aumentarCantidad(item: CartItem): ResultadoCarrito
@@ -22,7 +23,7 @@ interface Repository {
     fun quitarDelCarrito(item: CartItem)
     fun totalCarrito(): Double
 
-    /** Artículos del carrito que ya no alcanzan con el stock actual (vacío = todo bien). */
+    /** Actualiza los precios y devuelve los artículos que ya no alcanzan con el stock (vacío = todo bien). */
     suspend fun revisarCarrito(): List<ProblemaStock>
 
     fun confirmarPedido(datos: DatosPedido): Pedido

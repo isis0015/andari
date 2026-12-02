@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.example.andari.data.AlmacenCarritoLocal
 import com.example.andari.data.AuthManager
 import com.example.andari.data.AuthRepoImpl
 import com.example.andari.data.CatalogoManager
@@ -45,6 +46,9 @@ import moe.tlaster.precompose.navigation.path
 import moe.tlaster.precompose.navigation.rememberNavigator
 import moe.tlaster.precompose.viewmodel.viewModel
 
+// Uno solo mientras la app está abierta
+private val manager by lazy { Manager(AlmacenCarritoLocal()) }
+
 private const val RUTA_DESPUES_DE_ENTRAR = "/menu_dama"
 
 @Composable
@@ -53,7 +57,7 @@ fun App() {
         val navigator = rememberNavigator()
 
         val viewModel = viewModel(modelClass = ViewModel::class) {
-            ViewModel(RepoImpl(Manager, CatalogoManager, FavoritosManager))
+            ViewModel(RepoImpl(manager, CatalogoManager, FavoritosManager))
         }
         val uiState by viewModel.uiState.collectAsState()
 
@@ -62,7 +66,7 @@ fun App() {
         }
         val auth by authViewModel.estado.collectAsState()
 
-        // Los favoritos son de quien tiene la sesión
+        // Los favoritos y el carrito son de quien tiene la sesión
         LaunchedEffect(auth.usuario?.id) { viewModel.cambiarUsuario(auth.usuario?.id) }
 
         // Al abrir la app: esperar a que se restaure la sesión guardada

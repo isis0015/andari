@@ -33,6 +33,8 @@ class RepoImpl(
 
     // ---------- Carrito ----------
 
+    override fun usarCarritoDe(usuarioId: String?) = manager.usarCarritoDe(usuarioId)
+
     override fun obtenerCarrito(): List<CartItem> = manager.obtenerCarrito()
 
     override suspend fun agregarAlCarrito(
@@ -42,7 +44,9 @@ class RepoImpl(
         cantidad: Int
     ): ResultadoCarrito = traducirErrores {
         // Se vuelve a leer el producto: el stock y el precio pudieron cambiar
+        val dueno = manager.dueno
         val actual = catalogo.producto(producto.id) ?: return@traducirErrores ResultadoCarrito.SinStock(0)
+        mismaCuenta(dueno)
         val disponible = actual.stockDe(talla, color)
         val total = manager.cantidadEnCarrito(producto.id, talla, color) + cantidad
         if (total > disponible) {
@@ -54,7 +58,9 @@ class RepoImpl(
     }
 
     override suspend fun aumentarCantidad(item: CartItem): ResultadoCarrito = traducirErrores {
+        val dueno = manager.dueno
         val disponible = catalogo.producto(item.id)?.stockDe(item.talla, item.color) ?: 0
+        mismaCuenta(dueno)
         val total = manager.cantidadEnCarrito(item.id, item.talla, item.color) + 1
         if (total > disponible) {
             ResultadoCarrito.SinStock(disponible)
@@ -72,7 +78,10 @@ class RepoImpl(
 
     override suspend fun revisarCarrito(): List<ProblemaStock> = traducirErrores {
         val ids = manager.obtenerCarrito().map { it.id }.distinct()
+        val dueno = manager.dueno
         val actuales = catalogo.productosPorId(ids).associateBy { it.id }
+        mismaCuenta(dueno)
+        manager.actualizarPrecios(actuales.mapValues { it.value.precio })
         manager.obtenerCarrito().mapNotNull { item ->
             val disponible = actuales[item.id]?.stockDe(item.talla, item.color) ?: 0
             if (item.cantidad > disponible) ProblemaStock(item, disponible) else null
@@ -90,6 +99,11 @@ class RepoImpl(
     override suspend fun quitarFavorito(productoId: String) = traducirErrores { favoritos.quitar(productoId) }
 
     // ---------- Utilidades ----------
+
+    /** Si la sesión cambió mientras se consultaba el stock, no toca el carrito de otra cuenta. */
+    private fun mismaCuenta(dueno: String?) {
+        if (manager.dueno != dueno) throw SinSesionException()
+    }
 
     private suspend fun <T> traducirErrores(bloque: suspend () -> T): T =
         try {

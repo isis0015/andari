@@ -45,6 +45,7 @@ class ViewModel(private val repo: Repository) : PreComposeViewModel() {
     private var numeroAviso = 0
 
     init {
+        repo.usarCarritoDe(null)
         Categoria.entries.forEach { cargarProductos(it) }
         actualizarCarrito()
     }
@@ -174,6 +175,8 @@ class ViewModel(private val repo: Repository) : PreComposeViewModel() {
     fun cambiarUsuario(id: String?) {
         if (id == usuarioId) return
         usuarioId = id
+        repo.usarCarritoDe(id)
+        actualizarCarrito()
         confirmados = emptyList()
         pendientes.clear()
         _uiState.update { it.copy(favoritos = emptyList(), cargaFavoritos = EstadoCarga.Vacio) }
