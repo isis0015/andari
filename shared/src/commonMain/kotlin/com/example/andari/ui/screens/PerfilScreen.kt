@@ -1,21 +1,22 @@
 package com.example.andari.ui.screens
 
-import com.example.andari.model.CompraRealizada
+import com.example.andari.model.Pedido
+import com.example.andari.presentation.EstadoCarga
+import com.example.andari.ui.diseno.formatoFecha
+import com.example.andari.ui.diseno.formatoPrecio
+import com.example.andari.ui.diseno.textoEstado
 
 
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,10 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -44,23 +43,14 @@ private val TextHint = Color(0xFF9E9E9E)
 fun PerfilScreen(
     nombreUsuario: String = "NombreUser",
     fotoPerfilUrl: String? = null,
-    comprasRealizadas: List<CompraRealizada> = emptyList(),
+    pedidos: EstadoCarga<List<Pedido>> = EstadoCarga.Vacio,
+    onReintentar: () -> Unit = {},
     onBackClick: () -> Unit = {},
     onLogoClick: () -> Unit = {},
-    onProductClick: (CompraRealizada) -> Unit = {},
-    onFavoriteToggle: (CompraRealizada) -> Unit = {},
     onCerrarSesion: () -> Unit = {},
     cerrandoSesion: Boolean = false,
     error: String? = null
 ) {
-
-    val compras = remember(comprasRealizadas) {
-        if (comprasRealizadas.isNotEmpty()) comprasRealizadas
-        else listOf(
-            CompraRealizada(1, "Huarache Trenzado", "$520"),
-            CompraRealizada(2, "Huarache tipo Sandalia (Vogue)", "$590")
-        )
-    }
 
     Box(
         modifier = Modifier
@@ -175,37 +165,43 @@ fun PerfilScreen(
                     .padding(start = 4.dp, bottom = 12.dp)
             )
 
-            if (compras.isEmpty()) {
-               
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Aún no has realizado ninguna compra",
-                        fontSize = 14.sp,
-                        color = TextHint,
-                        textAlign = TextAlign.Center
+            Box(
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(bottom = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                when (pedidos) {
+                    EstadoCarga.Cargando -> CircularProgressIndicator(
+                        color = TextDark, strokeWidth = 2.5.dp, modifier = Modifier.size(32.dp)
                     )
-                }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(bottom = 16.dp)
-                ) {
-                    items(compras, key = { it.id }) { compra ->
-                        CompraCard(
-                            compra = compra,
-                            onClick = { onProductClick(compra) },
-                            onFavoriteClick = { onFavoriteToggle(compra) }
+
+                    EstadoCarga.Vacio -> Text(
+                        text = "Aún no has realizado ninguna compra",
+                        fontSize = 14.sp, color = TextHint, textAlign = TextAlign.Center
+                    )
+
+                    is EstadoCarga.Error -> Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(text = pedidos.mensaje, fontSize = 14.sp, color = TextDark, textAlign = TextAlign.Center)
+                        Text(
+                            text = "Reintentar",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextDark,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(SoftYellow)
+                                .clickable { onReintentar() }
+                                .padding(horizontal = 24.dp, vertical = 10.dp)
                         )
+                    }
+
+                    is EstadoCarga.Exito -> LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(pedidos.datos, key = { it.id }) { pedido -> PedidoFila(pedido) }
                     }
                 }
             }
@@ -251,77 +247,35 @@ fun PerfilScreen(
     }
 }
 
+/** Un pedido: número y fecha a la izquierda; total y estado a la derecha. */
 @Composable
-private fun CompraCard(
-    compra: CompraRealizada,
-    onClick: () -> Unit,
-    onFavoriteClick: () -> Unit
-) {
-    var isFavorite by remember { mutableStateOf(compra.favorito) }
-
-    Column(
+private fun PedidoFila(pedido: Pedido) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .clip(RoundedCornerShape(16.dp))
+            .background(CardBackground)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(16.dp))
-                .background(CardBackground)
-        ) {
-
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(text = "", fontSize = 40.sp)
-            }
-
-           
-            IconButton(
-                onClick = {
-                    isFavorite = !isFavorite
-                    onFavoriteClick()
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(4.dp)
-                    .size(32.dp)
-            ) {
-                Icon(
-                    imageVector = if (isFavorite) Icons.Default.Favorite
-                    else Icons.Default.FavoriteBorder,
-                    contentDescription = if (isFavorite) "Quitar de favoritos" else "Agregar a favoritos",
-                    tint = if (isFavorite) Color(0xFFE53935) else TextDark,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = pedido.numero, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextDark)
+            Spacer(Modifier.height(4.dp))
+            Text(text = formatoFecha(pedido.fecha), fontSize = 12.sp, color = TextHint)
         }
-
-        Spacer(Modifier.height(8.dp))
-
-        Text(
-            text = compra.nombre,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = TextDark,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(4.dp))
-
-        Text(
-            text = compra.precio,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextDark
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(text = formatoPrecio(pedido.total), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextDark)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = textoEstado(pedido.estado),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = TextDark,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(SoftYellow)
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            )
+        }
     }
 }

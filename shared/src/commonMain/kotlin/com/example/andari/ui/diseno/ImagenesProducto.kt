@@ -27,12 +27,19 @@ object ImagenesProducto {
         "nino_tonos_cafe" to ImagenesLocales(Res.drawable.menu_nino_tonos_cafe, Res.drawable.articulo_nino_tonos_cafe)
     )
 
-    // TODO: ImagenProducto.Url necesita una librería de carga de imágenes (p. ej. Coil 3); por ahora devuelve null.
-    fun menu(imagen: ImagenProducto?): DrawableResource? =
-        (imagen as? ImagenProducto.Recurso)?.let { recursos[it.clave]?.menu }
+    /**
+     * TODO (Storage): mostrar [ImagenProducto.Url] con una librería de carga de imágenes (p. ej. Coil 3).
+     * Mientras tanto, una Url usa la imagen local del mismo producto; si no hay, queda en blanco.
+     */
+    fun menu(productoId: String, imagen: ImagenProducto?): DrawableResource? = locales(productoId, imagen)?.menu
 
-    fun articulo(imagen: ImagenProducto?): DrawableResource? =
-        (imagen as? ImagenProducto.Recurso)?.let { recursos[it.clave]?.articulo }
+    fun articulo(productoId: String, imagen: ImagenProducto?): DrawableResource? = locales(productoId, imagen)?.articulo
+
+    private fun locales(productoId: String, imagen: ImagenProducto?): ImagenesLocales? = when (imagen) {
+        is ImagenProducto.Recurso -> recursos[imagen.clave]
+        is ImagenProducto.Url -> recursos[productoId]
+        null -> null
+    }
 }
 
 /** Precio para mostrar: "$520" si es entero, "$499.50" si tiene centavos. */

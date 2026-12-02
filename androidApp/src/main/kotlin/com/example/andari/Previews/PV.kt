@@ -2,12 +2,12 @@ package com.example.andari.Previews
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
-import com.example.andari.model.Catalogo
 import com.example.andari.ui.screens.ArticuloScreen
 import com.example.andari.ui.screens.CompraRealizadaScreen
 import com.example.andari.ui.screens.PedidoScreen
 import com.example.andari.model.CartItem
 import com.example.andari.model.COLOR_UNICO
+import com.example.andari.presentation.EstadoCarga
 import com.example.andari.ui.screens.CrearCuentaScreen
 import com.example.andari.ui.screens.InicioScreen
 import com.example.andari.ui.screens.LoginScreen
@@ -39,7 +39,8 @@ fun CrearCuentaPreview() { CrearCuentaScreen({}, { _, _, _ -> }) }
 @Composable
 fun MenuDamaPreview() {
     MenuDamaScreen(
-        productos = Catalogo.dama,
+        estado = EstadoCarga.Exito(Catalogo.dama),
+        onReintentar = {},
         onArticulo = {},
         onCaballero = {},
         onNino = {},
@@ -52,7 +53,8 @@ fun MenuDamaPreview() {
 @Composable
 fun MenuCaballeroPreview() {
     MenuCaballeroScreen(
-        productos = Catalogo.caballero,
+        estado = EstadoCarga.Exito(Catalogo.caballero),
+        onReintentar = {},
         onArticulo = {},
         onDama = {},
         onNino = {},
@@ -65,7 +67,8 @@ fun MenuCaballeroPreview() {
 @Composable
 fun MenuNinoPreview() {
     MenuNinoScreen(
-        productos = Catalogo.nino,
+        estado = EstadoCarga.Exito(Catalogo.nino),
+        onReintentar = {},
         onArticulo = {},
         onDama = {},
         onCaballero = {},
@@ -82,7 +85,7 @@ fun ArticuloForroPreview() {
     ArticuloScreen(
         producto = Catalogo.dama[0],
         onVolverAlMenu = {},
-        onAgregar = { _, _, _ -> },
+        onAgregar = { _, _, _, _ -> },
         onCarrito = {}
     )
 }
@@ -93,7 +96,7 @@ fun ArticuloBordadoPreview() {
     ArticuloScreen(
         producto = Catalogo.dama[1],
         onVolverAlMenu = {},
-        onAgregar = { _, _, _ -> },
+        onAgregar = { _, _, _, _ -> },
         onCarrito = {}
     )
 }
@@ -104,7 +107,7 @@ fun ArticuloTaconPreview() {
     ArticuloScreen(
         producto = Catalogo.dama[2],
         onVolverAlMenu = {},
-        onAgregar = { _, _, _ -> },
+        onAgregar = { _, _, _, _ -> },
         onCarrito = {}
     )
 }
@@ -115,7 +118,7 @@ fun ArticuloEsqueletoPreview() {
     ArticuloScreen(
         producto = Catalogo.dama[3],
         onVolverAlMenu = {},
-        onAgregar = { _, _, _ -> },
+        onAgregar = { _, _, _, _ -> },
         onCarrito = {}
     )
 }
@@ -126,7 +129,7 @@ fun ArticuloCabTrenzadoPreview() {
     ArticuloScreen(
         producto = Catalogo.caballero[0],
         onVolverAlMenu = {},
-        onAgregar = { _, _, _ -> },
+        onAgregar = { _, _, _, _ -> },
         onCarrito = {}
     )
 }
@@ -137,7 +140,7 @@ fun ArticuloCabVinipielPreview() {
     ArticuloScreen(
         producto = Catalogo.caballero[1],
         onVolverAlMenu = {},
-        onAgregar = { _, _, _ -> },
+        onAgregar = { _, _, _, _ -> },
         onCarrito = {}
     )
 }
@@ -148,7 +151,7 @@ fun ArticuloCabCueroPreview() {
     ArticuloScreen(
         producto = Catalogo.caballero[2],
         onVolverAlMenu = {},
-        onAgregar = { _, _, _ -> },
+        onAgregar = { _, _, _, _ -> },
         onCarrito = {}
     )
 }
@@ -159,7 +162,7 @@ fun ArticuloCabBordadoPreview() {
     ArticuloScreen(
         producto = Catalogo.caballero[3],
         onVolverAlMenu = {},
-        onAgregar = { _, _, _ -> },
+        onAgregar = { _, _, _, _ -> },
         onCarrito = {}
     )
 }
@@ -170,7 +173,7 @@ fun ArticuloNinoSuelaNegraPreview() {
     ArticuloScreen(
         producto = Catalogo.nino[0],
         onVolverAlMenu = {},
-        onAgregar = { _, _, _ -> },
+        onAgregar = { _, _, _, _ -> },
         onCarrito = {}
     )
 }
@@ -181,7 +184,7 @@ fun ArticuloNinoTrenzaPreview() {
     ArticuloScreen(
         producto = Catalogo.nino[1],
         onVolverAlMenu = {},
-        onAgregar = { _, _, _ -> },
+        onAgregar = { _, _, _, _ -> },
         onCarrito = {}
     )
 }
@@ -192,7 +195,7 @@ fun ArticuloNinoColoresPreview() {
     ArticuloScreen(
         producto = Catalogo.nino[2],
         onVolverAlMenu = {},
-        onAgregar = { _, _, _ -> },
+        onAgregar = { _, _, _, _ -> },
         onCarrito = {}
     )
 }
@@ -203,7 +206,7 @@ fun ArticuloNinoTonosCafePreview() {
     ArticuloScreen(
         producto = Catalogo.nino[3],
         onVolverAlMenu = {},
-        onAgregar = { _, _, _ -> },
+        onAgregar = { _, _, _, _ -> },
         onCarrito = {}
     )
 }

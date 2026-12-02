@@ -24,6 +24,7 @@ import andari.shared.generated.resources.Res
 import andari.shared.generated.resources.logo_andari
 import andari.shared.generated.resources.logo_subtitulo
 import com.example.andari.model.Pedido
+import com.example.andari.ui.diseno.formatoPrecio
 import com.example.andari.ui.theme.AndariColores
 import org.jetbrains.compose.resources.painterResource
 
@@ -73,14 +74,14 @@ fun CompraRealizadaScreen(
                 if (pedido != null) {
                     Spacer(Modifier.height(6.dp))
                     Dato("Pedido", pedido.numero)
-                    Dato("Total", "$${pedido.total.toInt()}")
-                    Dato("Pago", pedido.datos.metodoPago.titulo)
-                    Dato("Enviar a", pedido.datos.direccionCompleta)
+                    Dato("Total", formatoPrecio(pedido.total))
+                    Dato("Pago", pedido.metodoPago.titulo)
+                    Dato("Enviar a", pedido.direccion)
                 }
             }
 
             Spacer(Modifier.weight(1f))
-            BotonAndari("SEGUIR COMPRANDO", onSeguirComprando)
+            BotonAndari("SEGUIR COMPRANDO", onClick = onSeguirComprando)
         }
     }
 }

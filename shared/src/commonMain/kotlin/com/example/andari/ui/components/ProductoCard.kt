@@ -51,7 +51,7 @@ fun Lienzo.ProductoCard(
     if (d.tarjetaConFondo) fondo = fondo.background(Color.White, forma)
 
     Box(fondo.clickable { onAbrir() }) {
-        ImagenesProducto.menu(producto.imagen)?.let { Imagen(it, d.imgX - x0, d.imgY - y0, d.imgW, d.imgH, d.nombre) }
+        ImagenesProducto.menu(producto.id, producto.imagen)?.let { Imagen(it, d.imgX - x0, d.imgY - y0, d.imgW, d.imgH, d.nombre) }
         Texto(
             d.nombre, d.nombreCx - 53f - x0, d.nombreY - y0, 10f, AndariColores.GrisTexto, inter,
             w = 106f, peso = FontWeight.Bold, alinear = TextAlign.Center
