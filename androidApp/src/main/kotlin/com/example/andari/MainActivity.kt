@@ -14,7 +14,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // Enlaces de los correos de Supabase (confirmar cuenta / cambiar contraseña)
-        procesarEnlaceAuth(intent)
+        // Solo la primera vez: al girar el teléfono, o al volver desde "recientes", Android entrega
+        // otra vez el mismo enlace y no debe procesarse de nuevo.
+        val desdeRecientes = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !desdeRecientes) procesarEnlaceAuth(intent)
 
         setContent {
             App()
