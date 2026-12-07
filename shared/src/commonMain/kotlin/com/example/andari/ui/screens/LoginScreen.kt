@@ -27,7 +27,9 @@ fun LoginScreen(
     onInicio: () -> Unit,
     cargando: Boolean = false,
     error: String? = null,
-    aviso: String? = null
+    aviso: String? = null,
+    onGoogle: () -> Unit = {},
+    cargandoGoogle: Boolean = false
 ) {
     val nunito = Fuentes.nunito()
     val inter = Fuentes.inter()
@@ -76,7 +78,7 @@ fun LoginScreen(
 
         val entrar = { if (!cargando) onEntrar(correo, clave) }
         Caja(92f, 577f, 189f, 48f, AndariColores.DoradoClaro, 10f, onClick = entrar)
-        if (cargando) {
+        if (cargando && !cargandoGoogle) {
             Cargando(174.5f, 589f, 24f)
         } else {
             Texto(
@@ -86,9 +88,22 @@ fun LoginScreen(
         }
 
         Texto(
-            "¿Olviaste tú contraseña? ", 110f, 641f, 12f, AndariColores.TextoOlvidaste, inter,
+            "¿Olviaste tú contraseña? ", 110f, 692f, 12f, AndariColores.TextoOlvidaste, inter,
             peso = FontWeight.Bold, subrayado = true, onClick = onOlvide
         )
+
+        // Continuar con Google: mismo tamaño y esquinas que "Entrar", con fondo blanco y borde dorado
+        val google = { if (!cargando) onGoogle() }
+        Caja(92f, 637f, 189f, 40f, AndariColores.DoradoClaro, 10f, onClick = google)
+        Caja(93.5f, 638.5f, 186f, 37f, Color.White, 9f, onClick = google)
+        if (cargandoGoogle) {
+            Cargando(174.5f, 645f, 24f)
+        } else {
+            Texto(
+                "Continuar con Google", 92f, 650f, 12f, Color.Black, montserrat,
+                w = 189f, peso = FontWeight.Bold, alinear = TextAlign.Center, onClick = google
+            )
+        }
 
 
         Imagen(Res.drawable.ic_home_login, 43f, 707f, 45f, 39f, "Inicio", onClick = onInicio)

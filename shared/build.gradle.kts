@@ -102,6 +102,10 @@ kotlin {
             implementation(libs.ktor.client.okhttp)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
+            // Continuar con Google: selector de cuentas del sistema (Credential Manager)
+            implementation(libs.androidx.credentials)
+            implementation(libs.androidx.credentialsPlayServicesAuth)
+            implementation(libs.googleid)
         }
         commonMain.dependencies {
             implementation(libs.compose.runtime)

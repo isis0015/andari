@@ -25,7 +25,9 @@ fun CrearCuentaScreen(
     onAtras: () -> Unit,
     onGuardar: (nombre: String, correo: String, clave: String) -> Unit,
     cargando: Boolean = false,
-    error: String? = null
+    error: String? = null,
+    onGoogle: () -> Unit = {},
+    cargandoGoogle: Boolean = false
 ) {
     val raleway = Fuentes.raleway()
     val poppins = Fuentes.poppins()
@@ -85,7 +87,7 @@ fun CrearCuentaScreen(
         
         val guardar = { if (!cargando) onGuardar(nombre, correo, clave) }
         Caja(20f, 572f, 335f, 50f, AndariColores.DoradoClaro, 12f, onClick = guardar)
-        if (cargando) {
+        if (cargando && !cargandoGoogle) {
             Cargando(175.5f, 585f, 24f)
         } else {
             Texto(
@@ -94,10 +96,23 @@ fun CrearCuentaScreen(
             )
         }
 
-        // Error debajo del botón
+        // Continuar con Google: mismo tamaño y esquinas que "Guardar", con fondo blanco y borde dorado
+        val google = { if (!cargando) onGoogle() }
+        Caja(20f, 642f, 335f, 50f, AndariColores.DoradoClaro, 12f, onClick = google)
+        Caja(21.5f, 643.5f, 332f, 47f, Color.White, 11f, onClick = google)
+        if (cargandoGoogle) {
+            Cargando(175.5f, 655f, 24f)
+        } else {
+            Texto(
+                "Continuar con Google", 20f, 656f, 16f, Color.Black, montserrat,
+                w = 335f, peso = FontWeight.Bold, alinear = TextAlign.Center, onClick = google
+            )
+        }
+
+        // Error debajo de los botones
         if (error != null) {
             Texto(
-                error, 20f, 634f, 12f, AndariColores.TextoError, poppins,
+                error, 20f, 706f, 12f, AndariColores.TextoError, poppins,
                 w = 335f, peso = FontWeight.Medium, alinear = TextAlign.Center, interlineado = 16f
             )
         }

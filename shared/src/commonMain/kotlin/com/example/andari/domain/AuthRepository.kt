@@ -17,6 +17,12 @@ interface AuthRepository {
 
     suspend fun iniciarSesion(correo: String, clave: String): Usuario
 
+    /**
+     * Inicia sesión con la credencial de Google. Si es la primera vez, Supabase crea la cuenta
+     * y el trigger de la base le asigna el rol CLIENTE.
+     */
+    suspend fun iniciarSesionConGoogle(credencial: CredencialGoogle): Usuario
+
     suspend fun cerrarSesion()
 
     /** Usuario con sesión, con el nombre y el rol leídos de la tabla usuarios. */
@@ -55,6 +61,13 @@ enum class TipoErrorAuth {
     SIN_CONEXION,
     SESION_EXPIRADA,
     PERFIL_NO_ENCONTRADO,
+    /** La persona cerró el selector de cuentas de Google: no es un error, no se muestra mensaje. */
+    GOOGLE_CANCELADO,
+    /** El teléfono no devolvió ninguna cuenta de Google (no hay cuenta agregada o la configuración no coincide). */
+    GOOGLE_SIN_CUENTA,
+    /** Esta plataforma todavía no tiene el botón de Google (iPhone). */
+    GOOGLE_PROXIMAMENTE,
+    GOOGLE_ERROR,
     DESCONOCIDO
 }
 

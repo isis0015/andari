@@ -1,7 +1,9 @@
 package com.example.andari
 
 import com.example.andari.domain.AuthRepository
+import com.example.andari.domain.CredencialGoogle
 import com.example.andari.domain.ErrorAuth
+import com.example.andari.domain.ProveedorGoogle
 import com.example.andari.domain.ResultadoRegistro
 import com.example.andari.domain.TipoErrorAuth
 import com.example.andari.domain.ValidacionAuth
@@ -46,6 +48,11 @@ private class AuthRepoFalso : AuthRepository {
         errorAlEntrar?.let { throw ErrorAuth(it) }
         return ANA
     }
+    override suspend fun iniciarSesionConGoogle(credencial: CredencialGoogle): Usuario {
+        llamadas += "google:${credencial.idToken}:${credencial.nonce}"
+        errorAlEntrar?.let { throw ErrorAuth(it) }
+        return ANA
+    }
     override suspend fun cerrarSesion() { llamadas += "salir" }
     override suspend fun usuarioActual() = ANA
     override suspend fun enviarCorreoRecuperacion(correo: String) { llamadas += "recuperar" }
@@ -56,6 +63,16 @@ private class AuthRepoFalso : AuthRepository {
     override val sesionActiva get() = sesion
     override val modoRecuperacion: StateFlow<Boolean> get() = recuperacion
     override fun terminarRecuperacion() { recuperacion.value = false }
+}
+
+/** Selector de cuentas falso: devuelve una credencial o lanza el error indicado. */
+private class ProveedorGoogleFalso(private val error: TipoErrorAuth? = null) : ProveedorGoogle {
+    var veces = 0
+    override suspend fun obtenerCredencial(): CredencialGoogle {
+        veces++
+        error?.let { throw ErrorAuth(it) }
+        return CredencialGoogle(idToken = "token-falso", nonce = "nonce-falso")
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -241,5 +258,54 @@ class AuthViewModelTest {
         assertTrue(termino)
         assertFalse(vm.estado.value.modoRecuperacion)
         assertEquals("Tu contraseña se actualizó.", vm.estado.value.aviso)
+    }
+
+    // ---------- Continuar con Google ----------
+
+    @Test fun googleBienGuardaUsuarioYEnviaTokenYNonce() = runTest {
+        val repo = AuthRepoFalso(); val vm = vm(repo); val proveedor = ProveedorGoogleFalso()
+        var termino = false
+        vm.iniciarConGoogle(proveedor) { termino = true }
+        assertEquals(ANA, vm.estado.value.usuario)
+        assertTrue(termino)
+        assertTrue("google:token-falso:nonce-falso" in repo.llamadas)
+        assertFalse(vm.estado.value.cargando)
+        assertFalse(vm.estado.value.cargandoGoogle)
+        assertNull(vm.estado.value.error)
+    }
+
+    @Test fun googleCanceladoNoMuestraError() = runTest {
+        val repo = AuthRepoFalso(); val vm = vm(repo)
+        var termino = false
+        vm.iniciarConGoogle(ProveedorGoogleFalso(TipoErrorAuth.GOOGLE_CANCELADO)) { termino = true }
+        assertNull(vm.estado.value.error)
+        assertNull(vm.estado.value.usuario)
+        assertFalse(termino)
+        assertFalse(vm.estado.value.cargando)
+        assertFalse(vm.estado.value.cargandoGoogle)
+        // Si la persona cierra el selector no se llega a llamar a Supabase
+        assertTrue(repo.llamadas.none { it.startsWith("google") })
+    }
+
+    @Test fun googleSinCuentaEnEspanol() = runTest {
+        val vm = vm()
+        vm.iniciarConGoogle(ProveedorGoogleFalso(TipoErrorAuth.GOOGLE_SIN_CUENTA))
+        assertTrue(vm.estado.value.error!!.startsWith("No pudimos obtener tu cuenta de Google"))
+        assertNull(vm.estado.value.usuario)
+    }
+
+    @Test fun googleProximamenteEnIphone() = runTest {
+        val vm = vm()
+        vm.iniciarConGoogle(ProveedorGoogleFalso(TipoErrorAuth.GOOGLE_PROXIMAMENTE))
+        assertEquals("Continuar con Google estará disponible próximamente en iPhone.", vm.estado.value.error)
+    }
+
+    @Test fun googleFallaAlValidarEnSupabase() = runTest {
+        val repo = AuthRepoFalso().apply { errorAlEntrar = TipoErrorAuth.SIN_CONEXION }
+        val vm = vm(repo)
+        vm.iniciarConGoogle(ProveedorGoogleFalso())
+        assertEquals("No hay conexión. Revisa tu internet e inténtalo de nuevo.", vm.estado.value.error)
+        assertNull(vm.estado.value.usuario)
+        assertFalse(vm.estado.value.cargandoGoogle)
     }
 }

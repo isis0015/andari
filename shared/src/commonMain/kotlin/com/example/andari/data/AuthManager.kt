@@ -1,7 +1,9 @@
 package com.example.andari.data
 
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.flow.Flow
@@ -74,6 +76,18 @@ object AuthManager {
         auth.signInWith(Email) {
             email = correo
             password = clave
+        }
+    }
+
+    /**
+     * [nonce] es el valor SIN hash: a Google se le mandó su SHA-256 y Supabase lo vuelve a calcular
+     * para compararlo con el que viene dentro del token.
+     */
+    suspend fun iniciarSesionConGoogle(idToken: String, nonce: String) {
+        auth.signInWith(IDToken) {
+            this.idToken = idToken
+            this.provider = Google
+            this.nonce = nonce
         }
     }
 
