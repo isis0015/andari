@@ -24,6 +24,7 @@ import com.example.andari.presentation.ViewModel
 import com.example.andari.ui.components.AvisoFlotante
 import com.example.andari.ui.components.PantallaCargando
 import com.example.andari.ui.components.PantallaMensaje
+import com.example.andari.ui.components.recordarProveedorGoogle
 import com.example.andari.ui.diseno.DisenoProductos
 import com.example.andari.ui.screens.ArticuloScreen
 import com.example.andari.ui.screens.CarritoScreen
@@ -66,6 +67,8 @@ fun App() {
             AuthViewModel(AuthRepoImpl(AuthManager))
         }
         val auth by authViewModel.estado.collectAsState()
+        // Selector de cuentas de Google de la plataforma (en iPhone todavía no está)
+        val proveedorGoogle = recordarProveedorGoogle()
 
         // Los favoritos y el carrito son de quien tiene la sesión
         LaunchedEffect(auth.usuario?.id) { viewModel.cambiarUsuario(auth.usuario?.id) }
@@ -147,7 +150,10 @@ fun App() {
                     onInicio = { navigator.navigate("/inicio") },
                     cargando = auth.cargando,
                     error = auth.error,
-                    aviso = auth.aviso
+                    aviso = auth.aviso,
+                    // Al quedar con sesión, el LaunchedEffect de arriba llama a entrar()
+                    onGoogle = { authViewModel.iniciarConGoogle(proveedorGoogle) },
+                    cargandoGoogle = auth.cargandoGoogle
                 )
             }
             scene("/recuperar") {
@@ -189,7 +195,16 @@ fun App() {
                         }
                     },
                     cargando = auth.cargando,
-                    error = auth.error
+                    error = auth.error,
+                    onGoogle = {
+                        authViewModel.iniciarConGoogle(proveedorGoogle) {
+                            navigator.navigate(
+                                RUTA_DESPUES_DE_ENTRAR,
+                                NavOptions(popUpTo = PopUpTo("/crear_cuenta", inclusive = true))
+                            )
+                        }
+                    },
+                    cargandoGoogle = auth.cargandoGoogle
                 )
             }
             scene("/menu_dama") {

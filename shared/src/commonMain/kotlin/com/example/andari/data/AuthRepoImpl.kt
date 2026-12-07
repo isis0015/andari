@@ -1,6 +1,7 @@
 package com.example.andari.data
 
 import com.example.andari.domain.AuthRepository
+import com.example.andari.domain.CredencialGoogle
 import com.example.andari.domain.ErrorAuth
 import com.example.andari.domain.ResultadoRegistro
 import com.example.andari.domain.TipoErrorAuth
@@ -35,6 +36,11 @@ class AuthRepoImpl(private val manager: AuthManager) : AuthRepository {
 
     override suspend fun iniciarSesion(correo: String, clave: String): Usuario = traducirErrores {
         manager.iniciarSesion(correo.trim(), clave)
+        usuarioActual() ?: throw ErrorAuth(TipoErrorAuth.PERFIL_NO_ENCONTRADO)
+    }
+
+    override suspend fun iniciarSesionConGoogle(credencial: CredencialGoogle): Usuario = traducirErrores {
+        manager.iniciarSesionConGoogle(credencial.idToken, credencial.nonce)
         usuarioActual() ?: throw ErrorAuth(TipoErrorAuth.PERFIL_NO_ENCONTRADO)
     }
 

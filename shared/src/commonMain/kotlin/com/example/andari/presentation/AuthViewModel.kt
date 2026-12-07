@@ -2,6 +2,7 @@ package com.example.andari.presentation
 
 import com.example.andari.domain.AuthRepository
 import com.example.andari.domain.ErrorAuth
+import com.example.andari.domain.ProveedorGoogle
 import com.example.andari.domain.ResultadoRegistro
 import com.example.andari.domain.TipoErrorAuth
 import com.example.andari.domain.ValidacionAuth
@@ -23,6 +24,8 @@ class AuthViewModel(private val repo: AuthRepository) : PreComposeViewModel() {
         val usuario: Usuario? = null,
         /** true mientras hay una petición en curso (muestra el indicador de carga). */
         val cargando: Boolean = false,
+        /** true cuando la petición en curso es la de "Continuar con Google" (carga en ese botón). */
+        val cargandoGoogle: Boolean = false,
         val error: String? = null,
         val aviso: String? = null,
         /** true cuando la app se abrió desde el enlace "cambiar contraseña". */
@@ -70,6 +73,20 @@ class AuthViewModel(private val repo: AuthRepository) : PreComposeViewModel() {
 
         ejecutar {
             val usuario = repo.iniciarSesion(correo, clave)
+            _estado.update { it.copy(usuario = usuario) }
+            alTerminar()
+        }
+    }
+
+    /**
+     * "Continuar con Google": abre el selector de cuentas, manda el token a Supabase y deja la sesión
+     * iniciada. Sirve igual para entrar y para crear la cuenta (la primera vez Supabase la crea).
+     * Si la persona cierra el selector no se muestra ningún error.
+     */
+    fun iniciarConGoogle(proveedor: ProveedorGoogle, alTerminar: () -> Unit = {}) {
+        ejecutar(conGoogle = true) {
+            val credencial = proveedor.obtenerCredencial()
+            val usuario = repo.iniciarSesionConGoogle(credencial)
             _estado.update { it.copy(usuario = usuario) }
             alTerminar()
         }
@@ -158,20 +175,21 @@ class AuthViewModel(private val repo: AuthRepository) : PreComposeViewModel() {
     private fun mostrarError(mensaje: String) = _estado.update { it.copy(error = mensaje, aviso = null) }
 
     /** Corre una acción con indicador de carga y convierte los errores en mensajes en español. */
-    private fun ejecutar(accion: suspend () -> Unit) {
+    private fun ejecutar(conGoogle: Boolean = false, accion: suspend () -> Unit) {
         if (_estado.value.cargando) return
-        _estado.update { it.copy(cargando = true, error = null, aviso = null) }
+        _estado.update { it.copy(cargando = true, cargandoGoogle = conGoogle, error = null, aviso = null) }
         viewModelScope.launch {
             try {
                 accion()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ErrorAuth) {
-                mostrarError(mensajeDe(e.tipo))
+                // Cerrar el selector de Google no es un error: no se muestra nada
+                if (e.tipo != TipoErrorAuth.GOOGLE_CANCELADO) mostrarError(mensajeDe(e.tipo))
             } catch (e: Exception) {
                 mostrarError(mensajeDe(TipoErrorAuth.DESCONOCIDO))
             } finally {
-                _estado.update { it.copy(cargando = false) }
+                _estado.update { it.copy(cargando = false, cargandoGoogle = false) }
             }
         }
     }
@@ -186,6 +204,11 @@ class AuthViewModel(private val repo: AuthRepository) : PreComposeViewModel() {
         TipoErrorAuth.SIN_CONEXION -> "No hay conexión. Revisa tu internet e inténtalo de nuevo."
         TipoErrorAuth.SESION_EXPIRADA -> "Tu sesión expiró. Vuelve a iniciar sesión."
         TipoErrorAuth.PERFIL_NO_ENCONTRADO -> "No encontramos tu perfil. Inténtalo de nuevo más tarde."
+        TipoErrorAuth.GOOGLE_CANCELADO -> ""
+        TipoErrorAuth.GOOGLE_SIN_CUENTA ->
+            "No pudimos obtener tu cuenta de Google. Revisa que el teléfono tenga una cuenta de Google agregada."
+        TipoErrorAuth.GOOGLE_PROXIMAMENTE -> "Continuar con Google estará disponible próximamente en iPhone."
+        TipoErrorAuth.GOOGLE_ERROR -> "No se pudo iniciar sesión con Google. Inténtalo de nuevo."
         TipoErrorAuth.DESCONOCIDO -> "Ocurrió un error. Inténtalo de nuevo."
     }
 
