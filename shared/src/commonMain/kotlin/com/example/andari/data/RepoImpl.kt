@@ -10,6 +10,7 @@ import com.example.andari.model.CartItem
 import com.example.andari.model.Categoria
 import com.example.andari.model.DatosPedido
 import com.example.andari.model.Favorito
+import com.example.andari.model.InfoCodigoPostal
 import com.example.andari.model.Pedido
 import com.example.andari.model.Producto
 import com.example.andari.model.stockDe
@@ -23,7 +24,8 @@ class RepoImpl(
     private val manager: Manager,
     private val catalogo: FuenteCatalogo,
     private val favoritos: FuenteFavoritos,
-    private val pedidos: FuentePedidos
+    private val pedidos: FuentePedidos,
+    private val codigosPostales: FuenteCodigoPostal = CodigoPostalManager
 ) : Repository {
 
     // ---------- Catálogo ----------
@@ -109,6 +111,11 @@ class RepoImpl(
     }
 
     override suspend fun obtenerPedidos(): List<Pedido> = traducirErrores { pedidos.pedidos() }
+
+    // ---------- Código postal ----------
+
+    override suspend fun consultarCodigoPostal(cp: String): InfoCodigoPostal? =
+        traducirErrores { codigosPostales.consultar(cp) }
 
     // ---------- Favoritos ----------
 

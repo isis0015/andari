@@ -83,3 +83,17 @@ En Windows (PowerShell/cmd): `.\gradlew.bat :androidApp:assembleDebug`.
 **Prohibido poner claves, tokens, contraseñas o URLs privadas en el código** (ni en Kotlin, ni en
 Gradle, ni en recursos). Los valores locales van en archivos ignorados por git, como
 `local.properties`, que nunca se sube.
+
+## 7. API de código postal (COPOMEX)
+
+En la pantalla **Pedido**, al escribir los 5 dígitos del código postal la app consulta
+[COPOMEX](https://api.copomex.com/documentacion/) y llena **Estado** y **Ciudad o municipio**; si el
+código tiene varias colonias muestra la lista para elegir una. Los campos siguen editables: si la API
+falla o no hay internet, la dirección se escribe a mano y el pedido se puede enviar igual.
+
+- Código: `data/CodigoPostalManager.kt` → `RepoImpl.consultarCodigoPostal` →
+  `ViewModel.buscarCodigoPostal` → `PedidoScreen` (parámetros `codigoPostal` y `onCodigoPostal`).
+- Token: `COPOMEX_TOKEN` en `local.properties`. Si no está, se usa `pruebas`, que responde
+  **datos inventados** y no gasta consultas (sirve para probar el flujo).
+- El plan gratis solo trae **50 consultas**: el ViewModel guarda cada código ya consultado y no lo
+  vuelve a pedir mientras la app está abierta. Usar el token real solo para la demo final.

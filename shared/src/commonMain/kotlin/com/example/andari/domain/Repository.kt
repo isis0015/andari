@@ -4,6 +4,7 @@ import com.example.andari.model.CartItem
 import com.example.andari.model.Categoria
 import com.example.andari.model.DatosPedido
 import com.example.andari.model.Favorito
+import com.example.andari.model.InfoCodigoPostal
 import com.example.andari.model.Pedido
 import com.example.andari.model.Producto
 
@@ -30,6 +31,10 @@ interface Repository {
     /** Lanza [ErrorPedido]. Solo si funciona quita del carrito lo comprado. */
     suspend fun confirmarPedido(datos: DatosPedido): Pedido
     suspend fun obtenerPedidos(): List<Pedido>
+
+    // Código postal (API de COPOMEX)
+    /** null = el código postal no existe. */
+    suspend fun consultarCodigoPostal(cp: String): InfoCodigoPostal?
 
     // Favoritos (Supabase), del usuario con sesión
     suspend fun obtenerFavoritos(): List<Favorito>

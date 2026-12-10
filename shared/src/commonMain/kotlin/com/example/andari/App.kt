@@ -302,7 +302,9 @@ fun App() {
                             }
                         },
                         confirmando = uiState.confirmando,
-                        error = uiState.errorPedido
+                        error = uiState.errorPedido,
+                        codigoPostal = uiState.codigoPostal,
+                        onCodigoPostal = { cp -> viewModel.buscarCodigoPostal(cp) }
                     )
                 }
             }
