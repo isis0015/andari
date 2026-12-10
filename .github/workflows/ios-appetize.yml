@@ -1,0 +1,288 @@
+# Compila la app de iPhone de ANDARÍ para el SIMULADOR (arm64, sin firmar) y la deja como .zip
+# listo para Appetize.io, que solo acepta builds de simulador (.app comprimido), no .ipa.
+# Nadie del equipo tiene Mac: este workflow es la única forma de compilar iOS.
+#
+# Secrets que usa (Settings > Secrets and variables > Actions):
+#   SUPABASE_URL, SUPABASE_ANON_KEY, GOOGLE_WEB_CLIENT_ID  -> obligatorios (sin ellos falla generarConfig)
+#   COPOMEX_TOKEN                                          -> opcional (si falta se usa "pruebas")
+#   APPETIZE_API_TOKEN + APPETIZE_IOS_PUBLIC_KEY           -> opcionales: actualizan la app de iOS en Appetize
+#                                                             (clave distinta a la de Android)
+#
+# Nunca se escriben claves en este archivo: todo sale de secrets.
+
+name: iOS simulador + Appetize
+
+on:
+  push:
+    branches: [development]
+  pull_request:
+    branches: [development]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Si llega un push nuevo a la misma rama/PR, se cancela la ejecución anterior.
+concurrency:
+  group: ios-appetize-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar-ios:
+    name: Compilar app de iOS (simulador)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    outputs:
+      nombre-zip: ${{ steps.zip.outputs.nombre }}
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      # JDK 21 para Gradle (la fase "Compile Kotlin Framework" de Xcode llama a ./gradlew).
+      - name: Instalar JDK 21 (temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Configurar Gradle (con caché)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          # Solo development y main escriben la caché; los PR solo la leen.
+          cache-read-only: ${{ github.ref != 'refs/heads/development' && github.ref != 'refs/heads/main' }}
+
+      # Kotlin/Native descarga su compilador y dependencias (~1 GB) en ~/.konan.
+      - name: Caché de Kotlin/Native (~/.konan)
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts') }}
+          restore-keys: konan-${{ runner.os }}-
+
+      - name: Seleccionar la versión estable más reciente de Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Mostrar versión de Xcode
+        run: xcodebuild -version
+
+      - name: Dar permiso de ejecución a gradlew
+        run: chmod +x gradlew
+
+      # Misma lógica que en el workflow de Android: por variables de entorno, sin imprimir nada.
+      # En macOS no hay Android SDK, así que no se escribe sdk.dir.
+      - name: Crear local.properties desde secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          COPOMEX_TOKEN: ${{ secrets.COPOMEX_TOKEN }}
+        run: |
+          faltantes=""
+          [ -z "$SUPABASE_URL" ] && faltantes="$faltantes SUPABASE_URL"
+          [ -z "$SUPABASE_ANON_KEY" ] && faltantes="$faltantes SUPABASE_ANON_KEY"
+          [ -z "$GOOGLE_WEB_CLIENT_ID" ] && faltantes="$faltantes GOOGLE_WEB_CLIENT_ID"
+          if [ -n "$faltantes" ]; then
+            echo "::error::Faltan secrets del repositorio:$faltantes. Los PR desde forks no reciben secrets."
+            exit 1
+          fi
+
+          {
+            echo "SUPABASE_URL=$SUPABASE_URL"
+            echo "SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"
+            echo "GOOGLE_WEB_CLIENT_ID=$GOOGLE_WEB_CLIENT_ID"
+            # Opcional: si no hay secret no se escribe y generarConfig usa "pruebas".
+            if [ -n "$COPOMEX_TOKEN" ]; then
+              echo "COPOMEX_TOKEN=$COPOMEX_TOKEN"
+            fi
+          } > local.properties
+          echo "local.properties creado (contenido oculto)."
+
+      # Compila primero el framework de Kotlin para simulador arm64 (no hay iosX64).
+      # Así, si hay errores de Kotlin, salen aquí con un log claro y no dentro de xcodebuild.
+      - name: Compilar framework Shared (Kotlin, simulador arm64)
+        run: ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 --stacktrace
+
+      # No hay schemes compartidos en el repo: xcodebuild crea uno automático por target ("iosApp").
+      - name: Detectar el scheme de Xcode
+        id: scheme
+        run: |
+          xcodebuild -list -project iosApp/iosApp.xcodeproj
+          scheme=$(xcodebuild -list -json -project iosApp/iosApp.xcodeproj | jq -r '.project.schemes[0] // "iosApp"')
+          echo "Scheme: $scheme"
+          echo "nombre=$scheme" >> "$GITHUB_OUTPUT"
+
+      # Build de simulador, solo arm64 y sin firmar (TEAM_ID vacío no importa porque no se firma).
+      # Ajustes por línea de comandos (no se edita el proyecto):
+      #   - FRAMEWORK_SEARCH_PATHS: carpeta donde embedAndSignAppleFrameworkForXcode deja Shared.framework.
+      #     Lleva $(inherited), así que no estorba si el plugin de Kotlin ya lo resuelve.
+      #   - ENABLE_DEBUG_DYLIB=NO: en Debug, Xcode separa el código en Andari.debug.dylib; así queda
+      #     todo en el binario Andari (más simple para Appetize y para verificarlo con lipo).
+      - name: Compilar app para simulador (xcodebuild)
+        env:
+          SCHEME: ${{ steps.scheme.outputs.nombre }}
+        run: |
+          set -o pipefail
+          mkdir -p build/ios
+          comando=(xcodebuild
+            -project iosApp/iosApp.xcodeproj
+            -scheme "$SCHEME"
+            -configuration Debug
+            -sdk iphonesimulator
+            -destination 'generic/platform=iOS Simulator'
+            -derivedDataPath build/ios
+            ARCHS=arm64
+            ONLY_ACTIVE_ARCH=NO
+            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_REQUIRED=NO
+            CODE_SIGN_IDENTITY=""
+            ENABLE_DEBUG_DYLIB=NO
+            'FRAMEWORK_SEARCH_PATHS=$(inherited) $(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)'
+            build)
+          if command -v xcbeautify >/dev/null; then
+            "${comando[@]}" 2>&1 | tee build/ios/xcodebuild.log | xcbeautify --renderer github-actions
+          else
+            "${comando[@]}" 2>&1 | tee build/ios/xcodebuild.log
+          fi
+
+      - name: Subir log de xcodebuild
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log-${{ github.run_number }}
+          path: build/ios/xcodebuild.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # El framework Shared es estático (isStatic = true): no va en Andari.app/Frameworks,
+      # se enlaza dentro del binario. Se acepta cualquiera de los dos casos.
+      - name: Verificar Andari.app
+        id: app
+        run: |
+          app="build/ios/Build/Products/Debug-iphonesimulator/Andari.app"
+          if [ ! -d "$app" ]; then
+            echo "::error::No se encontró $app"
+            ls -la build/ios/Build/Products/ || true
+            exit 1
+          fi
+          echo "Contenido de Andari.app:"
+          ls -la "$app"
+
+          binario="$app/Andari"
+          lipo -info "$binario"
+          if ! lipo -archs "$binario" | grep -qw arm64; then
+            echo "::error::El binario de Andari.app no es arm64."
+            exit 1
+          fi
+
+          if [ -d "$app/Frameworks/Shared.framework" ]; then
+            echo "Shared.framework incluido en Andari.app/Frameworks."
+          elif nm "$binario" 2>/dev/null | grep -q "MainViewControllerKt"; then
+            echo "Framework Shared enlazado estáticamente dentro del binario."
+          else
+            echo "::error::No se encontró el framework Shared ni en Andari.app/Frameworks ni dentro del binario."
+            exit 1
+          fi
+          echo "ruta=$app" >> "$GITHUB_OUTPUT"
+
+      # Appetize pide el .app comprimido, con Andari.app en la raíz del zip.
+      - name: Comprimir Andari.app
+        id: zip
+        env:
+          RAMA: ${{ github.head_ref || github.ref_name }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          APP: ${{ steps.app.outputs.ruta }}
+        run: |
+          rama=$(echo "$RAMA" | tr '/' '-' | tr -cd 'A-Za-z0-9._-')
+          nombre="andari-ios-${rama}-${SHA::7}.zip"
+          mkdir -p salida
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "salida/$nombre"
+          echo "nombre=$nombre" >> "$GITHUB_OUTPUT"
+          echo "ruta=salida/$nombre" >> "$GITHUB_OUTPUT"
+          echo "Zip listo: salida/$nombre ($(du -h "salida/$nombre" | cut -f1))"
+
+      - name: Subir zip como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.zip.outputs.nombre }}
+          path: ${{ steps.zip.outputs.ruta }}
+          retention-days: 14
+          if-no-files-found: error
+
+      # Actualiza la app de iOS ya creada en Appetize (POST /v1/apps/{publicKey}, multipart "file").
+      # Solo en push o ejecución manual, y solo si existen los dos secrets; si no, se salta sin fallar.
+      - name: Actualizar app de iOS en Appetize.io
+        if: github.event_name != 'pull_request'
+        env:
+          APPETIZE_API_TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}
+          APPETIZE_IOS_PUBLIC_KEY: ${{ secrets.APPETIZE_IOS_PUBLIC_KEY }}
+          ZIP: ${{ steps.zip.outputs.ruta }}
+        run: |
+          if [ -z "$APPETIZE_API_TOKEN" ] || [ -z "$APPETIZE_IOS_PUBLIC_KEY" ]; then
+            echo "Faltan APPETIZE_API_TOKEN o APPETIZE_IOS_PUBLIC_KEY: se omite la subida. Descarga el zip desde los artefactos."
+            exit 0
+          fi
+
+          respuesta=$(curl --silent --show-error --fail-with-body \
+            --header "X-API-KEY: $APPETIZE_API_TOKEN" \
+            --form "file=@$ZIP" \
+            --form-string "platform=ios" \
+            --form-string "note=ANDARÍ iOS ${GITHUB_REF_NAME} (${GITHUB_SHA::7})" \
+            "https://api.appetize.io/v1/apps/$APPETIZE_IOS_PUBLIC_KEY")
+
+          clave=$(echo "$respuesta" | jq -r '.publicKey // empty')
+          if [ -z "$clave" ]; then
+            echo "::error::Appetize no devolvió publicKey."
+            exit 1
+          fi
+          echo "App de iOS en Appetize: https://appetize.io/app/$clave"
+          echo "### App de iOS en Appetize.io" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://appetize.io/app/$clave" >> "$GITHUB_STEP_SUMMARY"
+
+      # Borra local.properties del runner aunque algún paso haya fallado.
+      - name: Limpiar archivos con secretos
+        if: always()
+        run: rm -f local.properties
+
+  # Enlace fijo: el pre-release "ios-development" siempre trae solo el zip más reciente
+  # de development. Es el único job con permiso de escritura.
+  publicar-release:
+    name: Publicar pre-release ios-development
+    needs: compilar-ios
+    if: github.event_name == 'push' && github.ref == 'refs/heads/development'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    # Evita que dos ejecuciones borren y creen el release al mismo tiempo.
+    concurrency:
+      group: release-ios-development
+      cancel-in-progress: false
+
+    steps:
+      - name: Descargar el zip del job anterior
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.compilar-ios.outputs.nombre-zip }}
+          path: salida
+
+      # Se borra el release anterior (y su tag) y se crea de nuevo sobre este commit,
+      # así el tag apunta al commit actual y solo queda el zip nuevo.
+      - name: Crear o reemplazar el pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZIP: salida/${{ needs.compilar-ios.outputs.nombre-zip }}
+        run: |
+          gh release delete ios-development --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          # Por si quedó el tag sin release (si no existe, no pasa nada).
+          gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/ios-development" >/dev/null 2>&1 || true
+          gh release create ios-development "$ZIP" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "iOS simulador development (más reciente)" \
+            --notes "Build de simulador iOS (arm64, sin firmar) compilado automáticamente desde development, commit ${GITHUB_SHA::7}. Para Appetize.io: subir el .zip tal cual, plataforma iOS. Se reemplaza en cada push."
+          echo "### Pre-release ios-development" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/tag/ios-development" >> "$GITHUB_STEP_SUMMARY"

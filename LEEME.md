@@ -175,3 +175,49 @@ APK de Actions use el mismo keystore que tu compu:
 
 El keystore usa el alias `androiddebugkey` y las contraseñas `android` (los valores por defecto de
 Android). Es solo de debug: no sirve para publicar en Play Store.
+
+## 9. Versión de iPhone (Appetize)
+
+Nadie del equipo tiene Mac, así que la app de iPhone se compila en GitHub Actions con el workflow
+`.github/workflows/ios-appetize.yml`. Genera un **build de simulador** (no un `.ipa`), que es lo
+único que acepta Appetize para iOS.
+
+**Cuándo corre:** en push a `development`, en cada Pull Request hacia `development` y a mano desde
+**Actions → iOS simulador + Appetize → Run workflow**.
+
+**Qué hace** (en un runner `macos-latest` con la versión estable más reciente de Xcode):
+
+1. Crea `local.properties` desde los mismos secrets que el workflow de Android (sección 8). No se
+   imprime y se borra al final.
+2. Compila el framework `Shared` de Kotlin para simulador **arm64** (no hay target `iosX64`).
+3. Compila `iosApp/iosApp.xcodeproj` en Debug para el simulador, solo arm64 y **sin firmar** (no se
+   necesita cuenta de Apple ni `TEAM_ID`).
+4. Revisa con `lipo` que `Andari.app` es arm64 y que trae el código de `Shared`.
+5. Comprime `Andari.app` en `andari-ios-<rama>-<sha corto>.zip` y lo sube como artefacto (dura 14 días).
+6. En push a `development`, reemplaza el pre-release **`ios-development`**, que siempre trae solo
+   el zip más reciente.
+7. En push o ejecución manual (no en PR), si existen los secrets `APPETIZE_API_TOKEN` y
+   `APPETIZE_IOS_PUBLIC_KEY`, actualiza la app de iOS en Appetize.
+
+### Descargar el .zip
+
+- **Desde una ejecución:** Actions → elegir la ejecución → sección **Artifacts** →
+  `andari-ios-<rama>-<sha>.zip`. GitHub lo entrega dentro de **otro** .zip: descomprime ese primero
+  y quédate con `andari-ios-....zip` (ese **no** se descomprime).
+- **Último de development:** pestaña **Releases** → pre-release **`ios-development`**
+  (`https://github.com/isis0015/andari/releases/tag/ios-development`). Ahí el zip ya viene listo.
+
+### Subirlo a Appetize
+
+- **A mano:** en [appetize.io/upload](https://appetize.io/upload) elegir el `andari-ios-....zip`
+  **tal cual** (sin descomprimir), plataforma **iOS**, y abrir el enlace que da. Usar un dispositivo
+  con iOS 18.2 o más nuevo (la app pide iOS 18.2 como mínimo).
+- **Automático:** después de subirla a mano la primera vez, copiar el `publicKey` del enlace
+  (`https://appetize.io/app/<publicKey>`) al secret **`APPETIZE_IOS_PUBLIC_KEY`**. Es un secret
+  distinto a `APPETIZE_PUBLIC_KEY` para no pisar la app de Android. También hace falta
+  `APPETIZE_API_TOKEN` (el mismo de Android).
+
+### Login en iPhone
+
+En iPhone, **"Continuar con Google" todavía no está**: el botón muestra "Próximamente". Para probar
+la app en Appetize hay que entrar con **correo y contraseña** (o crear una cuenta así).
