@@ -1,0 +1,237 @@
+# Compila el APK de debug de ANDARÍ y lo deja como artefacto descargable.
+# Si existe el secret APPETIZE_API_TOKEN, además lo sube a Appetize.io para probar la app en el navegador.
+#
+# Secrets que usa (Settings > Secrets and variables > Actions):
+#   SUPABASE_URL, SUPABASE_ANON_KEY, GOOGLE_WEB_CLIENT_ID  -> obligatorios (sin ellos falla generarConfig)
+#   COPOMEX_TOKEN                                          -> opcional (si falta se usa "pruebas")
+#   APPETIZE_API_TOKEN                                     -> opcional (sin él no se sube a Appetize)
+#   APPETIZE_PUBLIC_KEY                                    -> opcional (actualiza siempre la misma app en Appetize)
+#   DEBUG_KEYSTORE_BASE64                                  -> opcional (keystore fijo para "Continuar con Google")
+#
+# Nunca se escriben claves en este archivo: todo sale de secrets.
+
+name: APK debug + Appetize
+
+on:
+  push:
+    branches: [development, main]
+  pull_request:
+    branches: [development]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Si llega un push nuevo a la misma rama/PR, se cancela la ejecución anterior.
+concurrency:
+  group: apk-appetize-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar-apk:
+    name: Compilar APK de debug
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      nombre-apk: ${{ steps.apk.outputs.nombre }}
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      # JDK 21 para el runner. El daemon de Gradle usa su propio toolchain
+      # (gradle/gradle-daemon-jvm.properties) y lo descarga vía foojay si hace falta.
+      - name: Instalar JDK 21 (temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Instala el SDK de Android y acepta las licencias. AGP descarga solo
+      # las build-tools que necesite si no están instaladas.
+      - name: Instalar Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          # Solo platform-tools: la plataforma 37 no aparece en sdkmanager con ese nombre
+          # ("Failed to find package 'platforms;android-37'"). AGP descarga sola la
+          # plataforma y las build-tools que pide compileSdk, porque las licencias ya están aceptadas.
+          packages: 'platform-tools'
+
+      - name: Configurar Gradle (con caché)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          # Solo development y main escriben la caché; los PR solo la leen.
+          cache-read-only: ${{ github.ref != 'refs/heads/development' && github.ref != 'refs/heads/main' }}
+
+      - name: Dar permiso de ejecución a gradlew
+        run: chmod +x gradlew
+
+      # Genera local.properties desde secrets. Se pasan por variables de entorno
+      # (no se interpolan en el script) y el archivo nunca se imprime.
+      - name: Crear local.properties desde secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          COPOMEX_TOKEN: ${{ secrets.COPOMEX_TOKEN }}
+        run: |
+          faltantes=""
+          [ -z "$SUPABASE_URL" ] && faltantes="$faltantes SUPABASE_URL"
+          [ -z "$SUPABASE_ANON_KEY" ] && faltantes="$faltantes SUPABASE_ANON_KEY"
+          [ -z "$GOOGLE_WEB_CLIENT_ID" ] && faltantes="$faltantes GOOGLE_WEB_CLIENT_ID"
+          if [ -n "$faltantes" ]; then
+            echo "::error::Faltan secrets del repositorio:$faltantes. Los PR desde forks no reciben secrets."
+            exit 1
+          fi
+
+          {
+            echo "sdk.dir=$ANDROID_HOME"
+            echo "SUPABASE_URL=$SUPABASE_URL"
+            echo "SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"
+            echo "GOOGLE_WEB_CLIENT_ID=$GOOGLE_WEB_CLIENT_ID"
+            # Opcional: si no hay secret no se escribe y generarConfig usa "pruebas".
+            if [ -n "$COPOMEX_TOKEN" ]; then
+              echo "COPOMEX_TOKEN=$COPOMEX_TOKEN"
+            fi
+          } > local.properties
+          echo "local.properties creado (contenido oculto)."
+
+      # Keystore de debug fijo: así el SHA-1 del APK coincide con el cliente OAuth de Android
+      # registrado en Google Cloud y "Continuar con Google" funciona en Appetize.
+      # Alias androiddebugkey, contraseñas "android" (los valores por defecto de AGP).
+      - name: Restaurar keystore de debug
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "::warning::No hay secret DEBUG_KEYSTORE_BASE64: el APK se firma con un keystore nuevo y el login con Google no funcionará en Appetize."
+            exit 0
+          fi
+          mkdir -p "$HOME/.android"
+          echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+          echo "Keystore de debug restaurado en ~/.android/debug.keystore."
+
+      - name: Compilar APK de debug
+        run: ./gradlew :androidApp:assembleDebug --stacktrace
+
+      # Si alguna prueba falla, Gradle termina con error y el workflow falla.
+      - name: Correr pruebas de shared
+        run: ./gradlew :shared:testAndroidHostTest --stacktrace
+
+      - name: Subir reporte de pruebas
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reporte-pruebas-${{ github.run_number }}
+          path: shared/build/reports/tests/testAndroidHostTest/
+          retention-days: 7
+
+      # Renombra el APK a andari-<rama>-<sha corto>.apk. En un PR se usa la rama de origen y
+      # su último commit; las "/" de la rama se cambian por "-" (t-04/st-1 -> t-04-st-1).
+      - name: Renombrar el APK
+        id: apk
+        env:
+          RAMA: ${{ github.head_ref || github.ref_name }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          original=$(ls androidApp/build/outputs/apk/debug/*.apk 2>/dev/null | head -n 1)
+          if [ -z "$original" ]; then
+            echo "::error::No se encontró el APK en androidApp/build/outputs/apk/debug/"
+            exit 1
+          fi
+          rama=$(echo "$RAMA" | tr '/' '-' | tr -cd 'A-Za-z0-9._-')
+          nombre="andari-${rama}-${SHA::7}.apk"
+          mkdir -p salida
+          cp "$original" "salida/$nombre"
+          echo "nombre=$nombre" >> "$GITHUB_OUTPUT"
+          echo "ruta=salida/$nombre" >> "$GITHUB_OUTPUT"
+          echo "APK listo: salida/$nombre ($(du -h "salida/$nombre" | cut -f1))"
+
+      - name: Subir APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.nombre }}
+          path: ${{ steps.apk.outputs.ruta }}
+          retention-days: 14
+          if-no-files-found: error
+
+      # Sube el APK a Appetize.io solo en push o ejecución manual (no en PR) y solo si hay token.
+      # Con APPETIZE_PUBLIC_KEY actualiza la misma app (el enlace no cambia); sin él crea una nueva.
+      - name: Subir a Appetize.io
+        if: github.event_name != 'pull_request'
+        env:
+          APPETIZE_API_TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}
+          APPETIZE_PUBLIC_KEY: ${{ secrets.APPETIZE_PUBLIC_KEY }}
+          APK: ${{ steps.apk.outputs.ruta }}
+        run: |
+          if [ -z "$APPETIZE_API_TOKEN" ]; then
+            echo "No hay secret APPETIZE_API_TOKEN: se omite la subida. Descarga el APK desde los artefactos."
+            exit 0
+          fi
+
+          url="https://api.appetize.io/v1/apps"
+          if [ -n "$APPETIZE_PUBLIC_KEY" ]; then
+            url="$url/$APPETIZE_PUBLIC_KEY"
+          fi
+
+          respuesta=$(curl --silent --show-error --fail-with-body \
+            --header "X-API-KEY: $APPETIZE_API_TOKEN" \
+            --form "file=@$APK" \
+            --form-string "platform=android" \
+            --form-string "note=ANDARÍ ${GITHUB_REF_NAME} (${GITHUB_SHA::7})" \
+            "$url")
+
+          clave=$(echo "$respuesta" | jq -r '.publicKey // empty')
+          if [ -z "$clave" ]; then
+            echo "::error::Appetize no devolvió publicKey."
+            exit 1
+          fi
+          echo "App en Appetize: https://appetize.io/app/$clave"
+          echo "### App en Appetize.io" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://appetize.io/app/$clave" >> "$GITHUB_STEP_SUMMARY"
+
+      # Borra local.properties y el keystore del runner aunque algún paso haya fallado.
+      - name: Limpiar archivos con secretos
+        if: always()
+        run: rm -f local.properties "$HOME/.android/debug.keystore"
+
+  # Enlace directo fijo: el pre-release "apk-development" siempre trae solo el APK más reciente
+  # de development. Es el único job con permiso de escritura.
+  publicar-release:
+    name: Publicar pre-release apk-development
+    needs: compilar-apk
+    if: github.event_name == 'push' && github.ref == 'refs/heads/development'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    # Evita que dos ejecuciones borren y creen el release al mismo tiempo.
+    concurrency:
+      group: release-apk-development
+      cancel-in-progress: false
+
+    steps:
+      - name: Descargar el APK del job anterior
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.compilar-apk.outputs.nombre-apk }}
+          path: salida
+
+      # Se borra el release anterior (y su tag) y se crea de nuevo sobre este commit,
+      # así el tag apunta al commit actual y solo queda el APK nuevo.
+      - name: Crear o reemplazar el pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK: salida/${{ needs.compilar-apk.outputs.nombre-apk }}
+        run: |
+          gh release delete apk-development --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          # Por si quedó el tag sin release (si no existe, no pasa nada).
+          gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/apk-development" >/dev/null 2>&1 || true
+          gh release create apk-development "$APK" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "APK development (más reciente)" \
+            --notes "APK de debug compilado automáticamente desde development, commit ${GITHUB_SHA::7}. Se reemplaza en cada push."
+          echo "### Pre-release apk-development" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/tag/apk-development" >> "$GITHUB_STEP_SUMMARY"

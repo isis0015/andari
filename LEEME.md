@@ -97,3 +97,81 @@ falla o no hay internet, la dirección se escribe a mano y el pedido se puede en
   **datos inventados** y no gasta consultas (sirve para probar el flujo).
 - El plan gratis solo trae **50 consultas**: el ViewModel guarda cada código ya consultado y no lo
   vuelve a pedir mientras la app está abierta. Usar el token real solo para la demo final.
+
+## 8. APK y Appetize
+
+El workflow `.github/workflows/apk-appetize.yml` compila el APK de debug en GitHub Actions para
+descargarlo o probar la app en el navegador con [Appetize.io](https://appetize.io).
+
+**Cuándo corre:** en push a `development` y `main`, en cada Pull Request hacia `development` y a
+mano desde **Actions → APK debug + Appetize → Run workflow**.
+
+**Qué hace:**
+
+1. Crea `local.properties` en el runner a partir de los secrets (nunca se imprime y se borra al final).
+2. Si existe `DEBUG_KEYSTORE_BASE64`, lo restaura en `~/.android/debug.keystore` para firmar el APK
+   con el mismo keystore de siempre. Si no existe, compila igual pero deja un aviso: el login con
+   Google no funcionará en Appetize.
+3. Compila con `./gradlew :androidApp:assembleDebug` y corre las pruebas con
+   `./gradlew :shared:testAndroidHostTest`. Si una prueba falla, el workflow falla.
+4. Renombra el APK a `andari-<rama>-<sha corto>.apk` y lo sube como artefacto (dura 14 días).
+5. En push o ejecución manual (no en PR), si existe `APPETIZE_API_TOKEN`, lo sube a Appetize y deja
+   el enlace en el resumen de la ejecución.
+6. En push a `development`, reemplaza el pre-release **`apk-development`**, que siempre trae solo
+   el APK más reciente.
+
+### Secrets
+
+Se crean en **Settings → Secrets and variables → Actions → New repository secret**. Ningún valor
+va en el código ni en el workflow.
+
+| Secret | ¿Obligatorio? | Para qué |
+|---|---|---|
+| `SUPABASE_URL` | Sí | Igual que en `local.properties` |
+| `SUPABASE_ANON_KEY` | Sí | Igual que en `local.properties` |
+| `GOOGLE_WEB_CLIENT_ID` | Sí | Igual que en `local.properties` |
+| `COPOMEX_TOKEN` | No | Si falta se usa `pruebas` (datos inventados) |
+| `DEBUG_KEYSTORE_BASE64` | No | Keystore de debug fijo para "Continuar con Google" |
+| `APPETIZE_API_TOKEN` | No | Subir el APK a Appetize automáticamente |
+| `APPETIZE_PUBLIC_KEY` | No | Actualizar siempre la misma app de Appetize (el enlace no cambia) |
+
+Los PR que vienen de un fork no reciben secrets, así que en ellos el build falla.
+
+### Descargar el APK
+
+- **Desde una ejecución:** Actions → elegir la ejecución → sección **Artifacts** → descargar
+  `andari-<rama>-<sha>.apk` (viene dentro de un .zip).
+- **Último de development:** pestaña **Releases** → pre-release **`apk-development`**
+  (`https://github.com/isis0015/andari/releases/tag/apk-development`).
+
+### Subirlo a Appetize
+
+- **Automático:** crear el secret `APPETIZE_API_TOKEN` (Appetize → Account → API token). Después de
+  la primera subida, copiar el `publicKey` del enlace (`https://appetize.io/app/<publicKey>`) al
+  secret `APPETIZE_PUBLIC_KEY` para que las siguientes subidas actualicen esa misma app.
+- **A mano:** en [appetize.io/upload](https://appetize.io/upload) subir el `.apk` descargado
+  (descomprimido) y abrir el enlace que da.
+
+### Keystore fijo para "Continuar con Google"
+
+Google solo acepta el login si el SHA-1 del certificado que firmó el APK está registrado. Para que el
+APK de Actions use el mismo keystore que tu compu:
+
+1. Convertir tu keystore de debug a base64 (PowerShell en Windows) y guardarlo en el secret
+   `DEBUG_KEYSTORE_BASE64`:
+
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.android\debug.keystore"))
+   ```
+
+2. Ver su SHA-1:
+
+   ```powershell
+   keytool -list -v -keystore "$env:USERPROFILE\.android\debug.keystore" -alias androiddebugkey -storepass android
+   ```
+
+3. En Google Cloud Console → **APIs y servicios → Credenciales**, registrar ese SHA-1 en un cliente
+   OAuth de tipo **Android** con el paquete `com.example.andari`.
+
+El keystore usa el alias `androiddebugkey` y las contraseñas `android` (los valores por defecto de
+Android). Es solo de debug: no sirve para publicar en Play Store.
