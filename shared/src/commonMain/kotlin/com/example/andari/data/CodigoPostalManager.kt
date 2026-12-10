@@ -77,7 +77,8 @@ internal fun interpretarRespuestaCopomex(cp: String, texto: String): InfoCodigoP
     val objetos = when (raiz) {
         is JsonArray -> raiz.filterIsInstance<JsonObject>()
         is JsonObject -> listOf(raiz)
-        else -> emptyList()
+        // Texto suelto (p. ej. una página HTML de error): no es una respuesta de COPOMEX
+        else -> throw ErrorDatos(TipoErrorDatos.DESCONOCIDO, IllegalStateException("Respuesta no es JSON"))
     }
     val primero = objetos.firstOrNull() ?: return null
 
