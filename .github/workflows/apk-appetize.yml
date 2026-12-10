@@ -6,6 +6,7 @@
 #   COPOMEX_TOKEN                                          -> opcional (si falta se usa "pruebas")
 #   APPETIZE_API_TOKEN                                     -> opcional (sin él no se sube a Appetize)
 #   APPETIZE_PUBLIC_KEY                                    -> opcional (actualiza siempre la misma app en Appetize)
+#   DEBUG_KEYSTORE_BASE64                                  -> opcional (keystore fijo para "Continuar con Google")
 #
 # Nunca se escriben claves en este archivo: todo sale de secrets.
 
@@ -90,8 +91,35 @@ jobs:
           } > local.properties
           echo "local.properties creado (contenido oculto)."
 
+      # Keystore de debug fijo: así el SHA-1 del APK coincide con el cliente OAuth de Android
+      # registrado en Google Cloud y "Continuar con Google" funciona en Appetize.
+      # Alias androiddebugkey, contraseñas "android" (los valores por defecto de AGP).
+      - name: Restaurar keystore de debug
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "::warning::No hay secret DEBUG_KEYSTORE_BASE64: el APK se firma con un keystore nuevo y el login con Google no funcionará en Appetize."
+            exit 0
+          fi
+          mkdir -p "$HOME/.android"
+          echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+          echo "Keystore de debug restaurado en ~/.android/debug.keystore."
+
       - name: Compilar APK de debug
         run: ./gradlew :androidApp:assembleDebug --stacktrace
+
+      # Si alguna prueba falla, Gradle termina con error y el workflow falla.
+      - name: Correr pruebas de shared
+        run: ./gradlew :shared:testAndroidHostTest --stacktrace
+
+      - name: Subir reporte de pruebas
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reporte-pruebas-${{ github.run_number }}
+          path: shared/build/reports/tests/testAndroidHostTest/
+          retention-days: 7
 
       - name: Ubicar el APK
         id: apk
@@ -147,7 +175,7 @@ jobs:
           echo "### App en Appetize.io" >> "$GITHUB_STEP_SUMMARY"
           echo "https://appetize.io/app/$clave" >> "$GITHUB_STEP_SUMMARY"
 
-      # Borra local.properties del runner aunque algún paso haya fallado.
-      - name: Limpiar local.properties
+      # Borra local.properties y el keystore del runner aunque algún paso haya fallado.
+      - name: Limpiar archivos con secretos
         if: always()
-        run: rm -f local.properties
+        run: rm -f local.properties "$HOME/.android/debug.keystore"
