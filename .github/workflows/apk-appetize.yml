@@ -1,0 +1,153 @@
+# Compila el APK de debug de ANDARÍ y lo deja como artefacto descargable.
+# Si existe el secret APPETIZE_API_TOKEN, además lo sube a Appetize.io para probar la app en el navegador.
+#
+# Secrets que usa (Settings > Secrets and variables > Actions):
+#   SUPABASE_URL, SUPABASE_ANON_KEY, GOOGLE_WEB_CLIENT_ID  -> obligatorios (sin ellos falla generarConfig)
+#   COPOMEX_TOKEN                                          -> opcional (si falta se usa "pruebas")
+#   APPETIZE_API_TOKEN                                     -> opcional (sin él no se sube a Appetize)
+#   APPETIZE_PUBLIC_KEY                                    -> opcional (actualiza siempre la misma app en Appetize)
+#
+# Nunca se escriben claves en este archivo: todo sale de secrets.
+
+name: APK debug + Appetize
+
+on:
+  push:
+    branches: [development, main]
+  pull_request:
+    branches: [development]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Si llega un push nuevo a la misma rama/PR, se cancela la ejecución anterior.
+concurrency:
+  group: apk-appetize-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar-apk:
+    name: Compilar APK de debug
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      # JDK 21 para el runner. El daemon de Gradle usa su propio toolchain
+      # (gradle/gradle-daemon-jvm.properties) y lo descarga vía foojay si hace falta.
+      - name: Instalar JDK 21 (temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Instala el SDK de Android y acepta las licencias. AGP descarga solo
+      # las build-tools que necesite si no están instaladas.
+      - name: Instalar Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-37'
+
+      - name: Configurar Gradle (con caché)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          # Solo development y main escriben la caché; los PR solo la leen.
+          cache-read-only: ${{ github.ref != 'refs/heads/development' && github.ref != 'refs/heads/main' }}
+
+      - name: Dar permiso de ejecución a gradlew
+        run: chmod +x gradlew
+
+      # Genera local.properties desde secrets. Se pasan por variables de entorno
+      # (no se interpolan en el script) y el archivo nunca se imprime.
+      - name: Crear local.properties desde secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          COPOMEX_TOKEN: ${{ secrets.COPOMEX_TOKEN }}
+        run: |
+          faltantes=""
+          [ -z "$SUPABASE_URL" ] && faltantes="$faltantes SUPABASE_URL"
+          [ -z "$SUPABASE_ANON_KEY" ] && faltantes="$faltantes SUPABASE_ANON_KEY"
+          [ -z "$GOOGLE_WEB_CLIENT_ID" ] && faltantes="$faltantes GOOGLE_WEB_CLIENT_ID"
+          if [ -n "$faltantes" ]; then
+            echo "::error::Faltan secrets del repositorio:$faltantes. Los PR desde forks no reciben secrets."
+            exit 1
+          fi
+
+          {
+            echo "sdk.dir=$ANDROID_HOME"
+            echo "SUPABASE_URL=$SUPABASE_URL"
+            echo "SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"
+            echo "GOOGLE_WEB_CLIENT_ID=$GOOGLE_WEB_CLIENT_ID"
+            # Opcional: si no hay secret no se escribe y generarConfig usa "pruebas".
+            if [ -n "$COPOMEX_TOKEN" ]; then
+              echo "COPOMEX_TOKEN=$COPOMEX_TOKEN"
+            fi
+          } > local.properties
+          echo "local.properties creado (contenido oculto)."
+
+      - name: Compilar APK de debug
+        run: ./gradlew :androidApp:assembleDebug --stacktrace
+
+      - name: Ubicar el APK
+        id: apk
+        run: |
+          apk=$(ls androidApp/build/outputs/apk/debug/*.apk | head -n 1)
+          if [ -z "$apk" ]; then
+            echo "::error::No se encontró el APK en androidApp/build/outputs/apk/debug/"
+            exit 1
+          fi
+          echo "ruta=$apk" >> "$GITHUB_OUTPUT"
+          echo "APK generado: $apk ($(du -h "$apk" | cut -f1))"
+
+      - name: Subir APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: andari-debug-apk-${{ github.run_number }}
+          path: ${{ steps.apk.outputs.ruta }}
+          retention-days: 14
+          if-no-files-found: error
+
+      # Sube el APK a Appetize.io solo en push o ejecución manual (no en PR) y solo si hay token.
+      # Con APPETIZE_PUBLIC_KEY actualiza la misma app (el enlace no cambia); sin él crea una nueva.
+      - name: Subir a Appetize.io
+        if: github.event_name != 'pull_request'
+        env:
+          APPETIZE_API_TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}
+          APPETIZE_PUBLIC_KEY: ${{ secrets.APPETIZE_PUBLIC_KEY }}
+          APK: ${{ steps.apk.outputs.ruta }}
+        run: |
+          if [ -z "$APPETIZE_API_TOKEN" ]; then
+            echo "No hay secret APPETIZE_API_TOKEN: se omite la subida. Descarga el APK desde los artefactos."
+            exit 0
+          fi
+
+          url="https://api.appetize.io/v1/apps"
+          if [ -n "$APPETIZE_PUBLIC_KEY" ]; then
+            url="$url/$APPETIZE_PUBLIC_KEY"
+          fi
+
+          respuesta=$(curl --silent --show-error --fail-with-body \
+            --header "X-API-KEY: $APPETIZE_API_TOKEN" \
+            --form "file=@$APK" \
+            --form-string "platform=android" \
+            --form-string "note=ANDARÍ ${GITHUB_REF_NAME} (${GITHUB_SHA::7})" \
+            "$url")
+
+          clave=$(echo "$respuesta" | jq -r '.publicKey // empty')
+          if [ -z "$clave" ]; then
+            echo "::error::Appetize no devolvió publicKey."
+            exit 1
+          fi
+          echo "App en Appetize: https://appetize.io/app/$clave"
+          echo "### App en Appetize.io" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://appetize.io/app/$clave" >> "$GITHUB_STEP_SUMMARY"
+
+      # Borra local.properties del runner aunque algún paso haya fallado.
+      - name: Limpiar local.properties
+        if: always()
+        run: rm -f local.properties
