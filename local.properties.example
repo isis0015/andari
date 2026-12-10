@@ -7,3 +7,8 @@
 SUPABASE_URL=
 SUPABASE_ANON_KEY=
 GOOGLE_WEB_CLIENT_ID=
+
+# API de COPOMEX (código postal). Opcional: si se deja vacío se usa "pruebas",
+# que responde datos inventados y NO gasta consultas. El token real (50 consultas
+# gratis) se pone solo para la demo final.
+COPOMEX_TOKEN=pruebas

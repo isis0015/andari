@@ -19,12 +19,16 @@ val generarConfig = tasks.register("generarConfig") {
 
     // Todo se declara dentro del bloque para que la tarea sea compatible con configuration cache.
     val claves = listOf("SUPABASE_URL", "SUPABASE_ANON_KEY", "GOOGLE_WEB_CLIENT_ID")
+    // Opcionales: si no están en local.properties se usa el valor de aquí.
+    // COPOMEX_TOKEN = "pruebas" responde datos inventados y no gasta consultas.
+    val opcionales = mapOf("COPOMEX_TOKEN" to "pruebas")
+    val todas = claves + opcionales.keys
     val valores = providers
         .fileContents(rootProject.layout.projectDirectory.file("local.properties"))
         .asText
         .map { texto ->
             val props = Properties().apply { load(texto.reader()) }
-            claves.mapNotNull { clave -> props.getProperty(clave)?.trim()?.let { clave to it } }.toMap()
+            todas.mapNotNull { clave -> props.getProperty(clave)?.trim()?.let { clave to it } }.toMap()
         }
         .orElse(emptyMap())
     val salida = layout.buildDirectory.dir("generated/config/commonMain/kotlin")
@@ -49,8 +53,9 @@ val generarConfig = tasks.register("generarConfig") {
             .replace("$", "\\$")
             .replace("\n", "\\n") + "\""
 
-        val propiedades = claves.joinToString("\n") { clave ->
-            "    const val $clave: String = ${literal(leidos.getValue(clave))}"
+        val propiedades = todas.joinToString("\n") { clave ->
+            val valor = leidos[clave]?.takeIf { it.isNotBlank() } ?: opcionales.getValue(clave)
+            "    const val $clave: String = ${literal(valor)}"
         }
         val archivo = salida.get().file("com/example/andari/config/Config.kt").asFile
         archivo.parentFile.mkdirs()
@@ -130,6 +135,8 @@ kotlin {
             implementation(libs.supabase.postgrest)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.multiplatform.settings.no.arg)
+            // Cliente HTTP para la API de COPOMEX (código postal)
+            implementation(libs.ktor.client.core)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)

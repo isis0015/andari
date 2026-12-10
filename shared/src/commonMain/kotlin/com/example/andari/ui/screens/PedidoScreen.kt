@@ -33,6 +33,7 @@ import andari.shared.generated.resources.logo_subtitulo
 import com.example.andari.model.CartItem
 import com.example.andari.model.DatosPedido
 import com.example.andari.model.MetodoPago
+import com.example.andari.presentation.EstadoCodigoPostal
 import com.example.andari.ui.theme.AndariColores
 import org.jetbrains.compose.resources.painterResource
 
@@ -47,7 +48,9 @@ fun PedidoScreen(
     onBackClick: () -> Unit = {},
     onAceptar: (DatosPedido) -> Unit = {},
     confirmando: Boolean = false,
-    error: String? = null
+    error: String? = null,
+    codigoPostal: EstadoCodigoPostal = EstadoCodigoPostal.Inactivo,
+    onCodigoPostal: (String) -> Unit = {}
 ) {
     var nombre by remember { mutableStateOf("") }
     var telefono by remember { mutableStateOf("") }
@@ -66,6 +69,20 @@ fun PedidoScreen(
     var cvv by remember { mutableStateOf("") }
 
     var intentoEnviar by remember { mutableStateOf(false) }
+
+    // COPOMEX: al encontrar el código postal se llenan estado, ciudad y (si es una sola) la colonia.
+    // Los campos siguen editables: si la API falla, la dirección se escribe a mano.
+    val infoCP = (codigoPostal as? EstadoCodigoPostal.Encontrado)?.info?.takeIf { it.cp == cp }
+    LaunchedEffect(infoCP) {
+        if (infoCP != null) {
+            if (infoCP.estado.isNotBlank()) estado = infoCP.estado
+            if (infoCP.ciudadOMunicipio.isNotBlank()) ciudad = infoCP.ciudadOMunicipio
+            when {
+                infoCP.colonias.size == 1 -> colonia = infoCP.colonias.first()
+                infoCP.colonias.isNotEmpty() && colonia !in infoCP.colonias -> colonia = ""
+            }
+        }
+    }
 
     val datosOk = nombre.isNotBlank() && telefono.length == 10 && calle.isNotBlank() &&
             colonia.isNotBlank() && ciudad.isNotBlank() && estado.isNotBlank() && cp.length == 5
@@ -145,14 +162,24 @@ fun PedidoScreen(
                             telefono, { telefono = it.filter(Char::isDigit).take(10) }, "Teléfono (10 dígitos)",
                             intentoEnviar && telefono.length != 10, KeyboardType.Phone
                         )
-                        CampoPedido(calle, { calle = it }, "Calle y número", intentoEnviar && calle.isBlank())
-                        CampoPedido(colonia, { colonia = it }, "Colonia", intentoEnviar && colonia.isBlank())
-                        CampoPedido(ciudad, { ciudad = it }, "Ciudad", intentoEnviar && ciudad.isBlank())
-                        CampoPedido(estado, { estado = it }, "Estado", intentoEnviar && estado.isBlank())
+                        // El código postal va primero: con él se llena lo demás
                         CampoPedido(
-                            cp, { cp = it.filter(Char::isDigit).take(5) }, "Código postal",
+                            cp,
+                            { nuevo ->
+                                cp = nuevo.filter(Char::isDigit).take(5)
+                                onCodigoPostal(cp)
+                            },
+                            "Código postal",
                             intentoEnviar && cp.length != 5, KeyboardType.Number
                         )
+                        AvisoCodigoPostal(codigoPostal, cp)
+                        CampoPedido(estado, { estado = it }, "Estado", intentoEnviar && estado.isBlank())
+                        CampoPedido(ciudad, { ciudad = it }, "Ciudad o municipio", intentoEnviar && ciudad.isBlank())
+                        CampoPedido(colonia, { colonia = it }, "Colonia", intentoEnviar && colonia.isBlank())
+                        if (infoCP != null && infoCP.colonias.size > 1 && colonia !in infoCP.colonias) {
+                            SugerenciasColonia(infoCP.colonias, colonia) { colonia = it }
+                        }
+                        CampoPedido(calle, { calle = it }, "Calle y número", intentoEnviar && calle.isBlank())
                         CampoPedido(referencias, { referencias = it }, "Referencias (opcional)", false)
                     }
 
@@ -325,6 +352,67 @@ private fun OpcionPago(metodo: MetodoPago, seleccionado: Boolean, onClick: () ->
         Column(Modifier.weight(1f)) {
             Text(metodo.titulo, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = AndariColores.TextoOscuro)
             Text(metodo.descripcion, fontSize = 12.sp, color = AndariColores.GrisTexto)
+        }
+    }
+}
+
+/** Texto bajo el código postal: buscando, encontrado, no existe o error. */
+@Composable
+private fun AvisoCodigoPostal(estado: EstadoCodigoPostal, cp: String) {
+    val verde = Color(0xFF2E7D32)
+    val rojo = Color(0xFFC62828)
+    when (estado) {
+        is EstadoCodigoPostal.Buscando -> if (estado.cp == cp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(
+                    color = AndariColores.Cafe, strokeWidth = 2.dp, modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("Buscando tu código postal…", fontSize = 12.sp, color = AndariColores.GrisTexto)
+            }
+        }
+        is EstadoCodigoPostal.Encontrado -> if (estado.info.cp == cp) {
+            val lugar = listOf(estado.info.ciudadOMunicipio, estado.info.estado)
+                .filter { it.isNotBlank() }
+                .joinToString(", ")
+            Text("✓ $lugar", fontSize = 12.sp, color = verde, fontWeight = FontWeight.SemiBold)
+        }
+        is EstadoCodigoPostal.NoEncontrado -> if (estado.cp == cp) {
+            Text(
+                "No encontramos ese código postal. Revísalo o llena tu dirección a mano.",
+                fontSize = 12.sp, color = rojo
+            )
+        }
+        is EstadoCodigoPostal.Error -> if (estado.cp == cp) {
+            Text(estado.mensaje, fontSize = 12.sp, color = rojo)
+        }
+        EstadoCodigoPostal.Inactivo -> Unit
+    }
+}
+
+/** Colonias del código postal para tocar una (se filtran con lo que se va escribiendo). */
+@Composable
+private fun SugerenciasColonia(colonias: List<String>, escrito: String, onElegir: (String) -> Unit) {
+    val visibles = colonias.filter { it.contains(escrito.trim(), ignoreCase = true) }.take(8)
+    if (visibles.isEmpty()) return
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .border(1.dp, Color(0xFFE3E3E3), RoundedCornerShape(14.dp))
+    ) {
+        Text(
+            "Elige tu colonia", fontSize = 12.sp, color = AndariColores.GrisTexto,
+            modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 2.dp)
+        )
+        visibles.forEach { nombre ->
+            Text(
+                nombre, fontSize = 14.sp, color = AndariColores.TextoOscuro,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onElegir(nombre) }
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            )
         }
     }
 }

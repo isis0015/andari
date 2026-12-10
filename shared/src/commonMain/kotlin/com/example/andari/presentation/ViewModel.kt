@@ -9,6 +9,7 @@ import com.example.andari.model.CartItem
 import com.example.andari.model.Categoria
 import com.example.andari.model.DatosPedido
 import com.example.andari.model.Favorito
+import com.example.andari.model.InfoCodigoPostal
 import com.example.andari.model.Pedido
 import com.example.andari.model.Producto
 import kotlinx.coroutines.Job
@@ -41,6 +42,8 @@ class ViewModel(private val repo: Repository) : PreComposeViewModel() {
         val errorPedido: String? = null,
         val ultimoPedido: Pedido? = null,
         val pedidos: EstadoCarga<List<Pedido>> = EstadoCarga.Cargando,
+        /** Autollenado de la dirección con el código postal (COPOMEX). */
+        val codigoPostal: EstadoCodigoPostal = EstadoCodigoPostal.Inactivo,
         val aviso: Aviso? = null
     )
 
@@ -174,6 +177,49 @@ class ViewModel(private val repo: Repository) : PreComposeViewModel() {
             if (usuarioId == dueno) _uiState.update { it.copy(pedidos = estado) }
         }
     }
+
+    // ---------- Código postal (COPOMEX) ----------
+    // El plan gratis solo da 50 consultas: cada código ya consultado se guarda aquí y no se vuelve
+    // a pedir mientras la app esté abierta. Los errores no se guardan (se puede reintentar).
+
+    private val codigosConsultados = mutableMapOf<String, InfoCodigoPostal?>()
+    private var trabajoCodigoPostal: Job? = null
+
+    /** La pantalla lo llama cada vez que cambia el campo; solo busca cuando hay 5 dígitos. */
+    fun buscarCodigoPostal(cp: String) {
+        if (cp.length != 5 || cp.any { !it.isDigit() }) {
+            trabajoCodigoPostal?.cancel()
+            _uiState.update { it.copy(codigoPostal = EstadoCodigoPostal.Inactivo) }
+            return
+        }
+        if (codigosConsultados.containsKey(cp)) {
+            _uiState.update { it.copy(codigoPostal = estadoDe(cp, codigosConsultados[cp])) }
+            return
+        }
+        val actual = _uiState.value.codigoPostal
+        if (actual is EstadoCodigoPostal.Buscando && actual.cp == cp) return
+
+        trabajoCodigoPostal?.cancel()
+        _uiState.update { it.copy(codigoPostal = EstadoCodigoPostal.Buscando(cp)) }
+        trabajoCodigoPostal = viewModelScope.launch {
+            val estado = try {
+                val info = repo.consultarCodigoPostal(cp)
+                codigosConsultados[cp] = info
+                estadoDe(cp, info)
+            } catch (e: ErrorDatos) {
+                val texto = if (e.tipo == TipoErrorDatos.SIN_CONEXION) {
+                    "Sin conexión. Llena tu dirección a mano o vuelve a escribir el código."
+                } else {
+                    "No se pudo consultar el código postal. Llena tu dirección a mano."
+                }
+                EstadoCodigoPostal.Error(cp, texto)
+            }
+            _uiState.update { it.copy(codigoPostal = estado) }
+        }
+    }
+
+    private fun estadoDe(cp: String, info: InfoCodigoPostal?): EstadoCodigoPostal =
+        if (info != null) EstadoCodigoPostal.Encontrado(info) else EstadoCodigoPostal.NoEncontrado(cp)
 
     private fun textoDe(e: ErrorPedido): String = when (e) {
         is ErrorPedido.SinStock -> textoSinStock(e.nombreProducto, e.talla, e.disponible)
