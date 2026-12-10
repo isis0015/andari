@@ -52,7 +52,10 @@ jobs:
       - name: Instalar Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-37'
+          # Solo platform-tools: la plataforma 37 no aparece en sdkmanager con ese nombre
+          # ("Failed to find package 'platforms;android-37'"). AGP descarga sola la
+          # plataforma y las build-tools que pide compileSdk, porque las licencias ya están aceptadas.
+          packages: 'platform-tools'
 
       - name: Configurar Gradle (con caché)
         uses: gradle/actions/setup-gradle@v4
