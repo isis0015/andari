@@ -32,6 +32,8 @@ jobs:
     name: Compilar APK de debug
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      nombre-apk: ${{ steps.apk.outputs.nombre }}
 
     steps:
       - name: Descargar el código
@@ -121,21 +123,31 @@ jobs:
           path: shared/build/reports/tests/testAndroidHostTest/
           retention-days: 7
 
-      - name: Ubicar el APK
+      # Renombra el APK a andari-<rama>-<sha corto>.apk. En un PR se usa la rama de origen y
+      # su último commit; las "/" de la rama se cambian por "-" (t-04/st-1 -> t-04-st-1).
+      - name: Renombrar el APK
         id: apk
+        env:
+          RAMA: ${{ github.head_ref || github.ref_name }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          apk=$(ls androidApp/build/outputs/apk/debug/*.apk | head -n 1)
-          if [ -z "$apk" ]; then
+          original=$(ls androidApp/build/outputs/apk/debug/*.apk 2>/dev/null | head -n 1)
+          if [ -z "$original" ]; then
             echo "::error::No se encontró el APK en androidApp/build/outputs/apk/debug/"
             exit 1
           fi
-          echo "ruta=$apk" >> "$GITHUB_OUTPUT"
-          echo "APK generado: $apk ($(du -h "$apk" | cut -f1))"
+          rama=$(echo "$RAMA" | tr '/' '-' | tr -cd 'A-Za-z0-9._-')
+          nombre="andari-${rama}-${SHA::7}.apk"
+          mkdir -p salida
+          cp "$original" "salida/$nombre"
+          echo "nombre=$nombre" >> "$GITHUB_OUTPUT"
+          echo "ruta=salida/$nombre" >> "$GITHUB_OUTPUT"
+          echo "APK listo: salida/$nombre ($(du -h "salida/$nombre" | cut -f1))"
 
       - name: Subir APK como artefacto
         uses: actions/upload-artifact@v4
         with:
-          name: andari-debug-apk-${{ github.run_number }}
+          name: ${{ steps.apk.outputs.nombre }}
           path: ${{ steps.apk.outputs.ruta }}
           retention-days: 14
           if-no-files-found: error
@@ -179,3 +191,44 @@ jobs:
       - name: Limpiar archivos con secretos
         if: always()
         run: rm -f local.properties "$HOME/.android/debug.keystore"
+
+  # Enlace directo fijo: el pre-release "apk-development" siempre trae solo el APK más reciente
+  # de development. Es el único job con permiso de escritura.
+  publicar-release:
+    name: Publicar pre-release apk-development
+    needs: compilar-apk
+    if: github.event_name == 'push' && github.ref == 'refs/heads/development'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    # Evita que dos ejecuciones borren y creen el release al mismo tiempo.
+    concurrency:
+      group: release-apk-development
+      cancel-in-progress: false
+
+    steps:
+      - name: Descargar el APK del job anterior
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.compilar-apk.outputs.nombre-apk }}
+          path: salida
+
+      # Se borra el release anterior (y su tag) y se crea de nuevo sobre este commit,
+      # así el tag apunta al commit actual y solo queda el APK nuevo.
+      - name: Crear o reemplazar el pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK: salida/${{ needs.compilar-apk.outputs.nombre-apk }}
+        run: |
+          gh release delete apk-development --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          # Por si quedó el tag sin release (si no existe, no pasa nada).
+          gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/apk-development" >/dev/null 2>&1 || true
+          gh release create apk-development "$APK" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "APK development (más reciente)" \
+            --notes "APK de debug compilado automáticamente desde development, commit ${GITHUB_SHA::7}. Se reemplaza en cada push."
+          echo "### Pre-release apk-development" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/tag/apk-development" >> "$GITHUB_STEP_SUMMARY"
